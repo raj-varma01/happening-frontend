@@ -10,3 +10,5 @@ export interface ApiError {
 export interface ApiErrorResponse {
   error: ApiError;
 }
+
+export type ApiStatus = "idle" | "pending" | "success" | "failed";
