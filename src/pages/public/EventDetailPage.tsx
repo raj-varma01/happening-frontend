@@ -1,11 +1,400 @@
-import { useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { CalendarDays, Clock, MapPin, Users, ArrowLeft } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { EmptyState } from "../../components/common/EmptyState";
+import { ErrorState } from "../../components/common/ErrorState";
+import { LoadingState } from "../../components/common/LoadingState";
+import {
+  fetchPublicEventDetail,
+  selectSelectedEvent,
+  selectSelectedEventError,
+  selectSelectedEventId,
+  selectSelectedEventStatus,
+} from "../../features/events/eventsSlice";
+import {
+  selectCurrentUser,
+  selectIsAuthenticated,
+  selectIsInitialized,
+} from "../../features/auth/authSlice";
+import {
+  getEventDetailPath,
+  ROUTE_PATHS,
+} from "../../constants/route.constants";
+import type { EventStatus } from "../../types/common.types";
+import { formatDateTime } from "../../utils/date.utils";
+import { getPostAuthNavigationState } from "../../utils/navigation.utils";
+import { Button } from "../../components/ui/Button";
+
+const retryableErrorCodes = new Set([
+  "NETWORK_ERROR",
+  "REQUEST_TIMEOUT",
+  "INTERNAL_SERVER_ERROR",
+]);
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+const browseEventsLinkClass =
+  "inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2";
+
+function eventIdsMatch(
+  firstId: string | null | undefined,
+  secondId: string | undefined,
+): boolean {
+  return (
+    firstId !== null &&
+    firstId !== undefined &&
+    secondId !== undefined &&
+    firstId.toLowerCase() === secondId.toLowerCase()
+  );
+}
+
+function formatEventDateTime(date: string, timeZone: string): string {
+  try {
+    return formatDateTime(date, timeZone);
+  } catch {
+    return "Date unavailable";
+  }
+}
+
+function getEventStatusLabel(status: EventStatus): string {
+  switch (status) {
+    case "DRAFT":
+      return "Draft";
+    case "PUBLISHED":
+      return "Published";
+    case "CANCELLED":
+      return "Cancelled";
+    case "COMPLETED":
+      return "Completed";
+    default: {
+      const exhaustiveStatus: never = status;
+      return exhaustiveStatus;
+    }
+  }
+}
 
 export function EventDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id: eventId } = useParams<{ id: string }>();
+  const location = useLocation();
+  const dispatch = useAppDispatch();
+  const selectedEvent = useAppSelector(selectSelectedEvent);
+  const selectedEventStatus = useAppSelector(selectSelectedEventStatus);
+  const selectedEventError = useAppSelector(selectSelectedEventError);
+  const selectedEventId = useAppSelector(selectSelectedEventId);
+  const isAuthInitialized = useAppSelector(selectIsInitialized);
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [activeRequestKey, setActiveRequestKey] = useState<string | null>(null);
+  const [bookingNow, setBookingNow] = useState(() => Date.now());
+
+  const requestKey =
+    eventId === undefined ? null : `${eventId}:${retryAttempt}`;
+
+  useEffect(() => {
+    if (eventId === undefined) {
+      setActiveRequestKey(null);
+      return;
+    }
+
+    const nextRequestKey = `${eventId}:${retryAttempt}`;
+    setActiveRequestKey(nextRequestKey);
+    const request = dispatch(fetchPublicEventDetail(eventId));
+
+    return () => {
+      request.abort();
+    };
+  }, [dispatch, eventId, retryAttempt]);
+
+  const isCurrentRequest =
+    requestKey !== null &&
+    activeRequestKey === requestKey &&
+    eventIdsMatch(selectedEventId, eventId);
+  const isLoading =
+    eventId !== undefined &&
+    (!isCurrentRequest ||
+      selectedEventStatus === "idle" ||
+      selectedEventStatus === "pending");
+  const isFailed = isCurrentRequest && selectedEventStatus === "failed";
+  const isSuccessful =
+    isCurrentRequest &&
+    selectedEventStatus === "success" &&
+    selectedEvent !== null &&
+    eventIdsMatch(selectedEvent.id, eventId);
+  const selectedEventStartsAt = selectedEvent?.startsAt;
+
+  useEffect(() => {
+    if (!isSuccessful || selectedEventStartsAt === undefined) {
+      return;
+    }
+
+    const startsAt = Date.parse(selectedEventStartsAt);
+    if (!Number.isFinite(startsAt)) {
+      setBookingNow(Date.now());
+      return;
+    }
+
+    let timeoutId: number | undefined;
+    const refreshBookingTime = (): void => {
+      setBookingNow(Date.now());
+      const remaining = startsAt - Date.now();
+      if (remaining > 0) {
+        timeoutId = window.setTimeout(
+          refreshBookingTime,
+          Math.min(remaining, MAX_TIMER_DELAY_MS),
+        );
+      }
+    };
+
+    refreshBookingTime();
+
+    return () => {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [isSuccessful, selectedEventStartsAt]);
+
+  const startsAt = selectedEvent === null ? Number.NaN : Date.parse(selectedEvent.startsAt);
+  const hasValidStartTime = Number.isFinite(startsAt);
+  const hasEventStarted = hasValidStartTime && startsAt <= bookingNow;
+  const isBookable =
+    isSuccessful &&
+    selectedEvent !== null &&
+    selectedEvent.status === "PUBLISHED" &&
+    hasValidStartTime &&
+    startsAt > bookingNow;
+  const postAuthNavigationState =
+    eventId === undefined
+      ? undefined
+      : getPostAuthNavigationState({
+          from: {
+            pathname: getEventDetailPath(eventId),
+            search: location.search,
+            hash: location.hash,
+          },
+        });
+  const currentErrorCode = selectedEventError?.code;
+  const isInvalidLink =
+    eventId === undefined ||
+    (isFailed && currentErrorCode === "VALIDATION_ERROR");
+  const isUnavailable = isFailed && currentErrorCode === "EVENT_NOT_FOUND";
+  const isRateLimited = isFailed && currentErrorCode === "RATE_LIMIT_EXCEEDED";
+  const canRetry =
+    isFailed &&
+    selectedEventError !== null &&
+    (retryableErrorCodes.has(selectedEventError.code) || isRateLimited);
+  const safeFailureMessage =
+    selectedEventError !== null &&
+    (retryableErrorCodes.has(selectedEventError.code) || isRateLimited)
+      ? selectedEventError.message
+      : "Unable to load this event right now. Please try again later.";
+
+  const handleRetry = (): void => {
+    if (selectedEventStatus === "pending") {
+      return;
+    }
+
+    setRetryAttempt((attempt) => attempt + 1);
+  };
 
   return (
-    <h1 className="min-h-screen p-8 text-2xl font-semibold">
-      Event Detail: {id ?? "Unknown"}
-    </h1>
+    <section className="space-y-8">
+      <Link
+        to={ROUTE_PATHS.PUBLIC.EVENTS}
+        className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-blue-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Back to Events
+      </Link>
+
+      {isInvalidLink && (
+        <EmptyState
+          title="Invalid event link"
+          description="The event link is invalid. Please browse the available events."
+        >
+          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={browseEventsLinkClass}>
+            Browse Events
+          </Link>
+        </EmptyState>
+      )}
+
+      {isLoading && <LoadingState message="Loading event details..." />}
+
+      {isUnavailable && (
+        <EmptyState
+          title="Event unavailable"
+          description="This event could not be found or is no longer publicly available."
+        >
+          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={browseEventsLinkClass}>
+            Browse Events
+          </Link>
+        </EmptyState>
+      )}
+
+      {isRateLimited && (
+        <ErrorState
+          title="Too many requests"
+          message="Please wait briefly before trying again."
+          onRetry={handleRetry}
+          retryLabel="Try Again"
+        />
+      )}
+
+      {isFailed && !isInvalidLink && !isUnavailable && !isRateLimited && (
+        <ErrorState
+          title="Unable to load event"
+          message={safeFailureMessage}
+          onRetry={canRetry ? handleRetry : undefined}
+          retryLabel="Try Again"
+        />
+      )}
+
+      {isSuccessful && (
+        <article className="space-y-5 rounded-md border border-slate-200 bg-white p-6">
+          <header className="space-y-3">
+            <h1 className="break-words text-3xl font-semibold text-slate-900">
+              {selectedEvent.title}
+            </h1>
+            <span className="inline-flex w-fit rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800">
+              {getEventStatusLabel(selectedEvent.status)}
+            </span>
+          </header>
+
+          <dl className="grid min-w-0 grid-cols-1 gap-5 text-sm text-slate-600 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Starts
+              </dt>
+              <dd className="mt-1 break-words">
+                {formatEventDateTime(selectedEvent.startsAt, selectedEvent.timeZone)}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <Clock aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Ends
+              </dt>
+              <dd className="mt-1 break-words">
+                {formatEventDateTime(selectedEvent.endsAt, selectedEvent.timeZone)}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <Clock aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Timezone
+              </dt>
+              <dd className="mt-1 break-words">
+                {selectedEvent.timeZone.trim() || "Timezone unavailable"}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <MapPin aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Location
+              </dt>
+              <dd className="mt-1 break-words">
+                {selectedEvent.location?.trim() || "Location not specified"}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <Users aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Total capacity
+              </dt>
+              <dd className="mt-1 break-words">
+                {selectedEvent.capacity} {selectedEvent.capacity === 1 ? "attendee" : "attendees"}
+              </dd>
+            </div>
+          </dl>
+
+          <section aria-labelledby="about-event-heading" className="border-t border-slate-200 pt-5">
+            <h2 id="about-event-heading" className="text-xl font-semibold text-slate-900">
+              About this event
+            </h2>
+            <p className="mt-3 break-words whitespace-pre-wrap leading-7 text-slate-700">
+              {selectedEvent.description?.trim()
+                ? selectedEvent.description
+                : "No description provided."}
+            </p>
+          </section>
+
+          <section
+            aria-labelledby="book-event-heading"
+            className="border-t border-slate-200 pt-5"
+          >
+            <h2 id="book-event-heading" className="text-xl font-semibold text-slate-900">
+              Book this event
+            </h2>
+
+            {!isBookable && (
+              <div className="mt-3 space-y-1 text-sm text-slate-600">
+                <h3 className="font-medium text-slate-800">
+                  {hasEventStarted ? "Booking closed" : "Booking unavailable"}
+                </h3>
+                <p>
+                  {hasEventStarted
+                    ? "This event has already started and is no longer accepting bookings."
+                    : "This event is not currently accepting bookings."}
+                </p>
+              </div>
+            )}
+
+            {isBookable && !isAuthInitialized && (
+              <p className="mt-3 text-sm text-slate-600">Checking your session...</p>
+            )}
+
+            {isBookable && isAuthInitialized && !isAuthenticated && (
+              <div className="mt-3 space-y-3">
+                <p className="text-sm text-slate-600">
+                  An attendee account is required to book this event.
+                </p>
+                <Link
+                  to={ROUTE_PATHS.AUTH.LOGIN}
+                  state={postAuthNavigationState}
+                  className="inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                >
+                  Login to Book
+                </Link>
+              </div>
+            )}
+
+            {isBookable &&
+              isAuthInitialized &&
+              isAuthenticated &&
+              currentUser?.role === "ATTENDEE" && (
+                <div className="mt-3 space-y-3">
+                  <Button
+                    type="button"
+                    disabled
+                    aria-describedby="booking-functionality-note"
+                  >
+                    Book Event
+                  </Button>
+                  <p
+                    id="booking-functionality-note"
+                    className="text-sm text-slate-600"
+                  >
+                    Booking functionality will be available soon.
+                  </p>
+                </div>
+              )}
+
+            {isBookable &&
+              isAuthInitialized &&
+              isAuthenticated &&
+              currentUser?.role === "ORGANIZER" && (
+                <p className="mt-3 text-sm text-slate-600">
+                  Only attendees can book events.
+                </p>
+              )}
+          </section>
+        </article>
+      )}
+    </section>
   );
 }

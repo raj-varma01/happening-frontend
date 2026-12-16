@@ -1,4 +1,5 @@
 import { matchPath } from "react-router-dom";
+import { z } from "zod";
 import { getDashboardPath, ROUTE_PATHS } from "../constants/route.constants";
 import type { UserRole } from "../types/common.types";
 
@@ -82,6 +83,18 @@ const parseAttemptedDestination = (value: unknown): AttemptedDestination | null 
 const isExactRoute = (pathname: string, path: string): boolean =>
   matchPath({ path, end: true, caseSensitive: true }, pathname) !== null;
 
+const eventIdSchema = z.string().uuid();
+
+const isValidPublicEventDetailPath = (pathname: string): boolean => {
+  const match = matchPath(
+    { path: ROUTE_PATHS.PUBLIC.EVENT_DETAIL, end: true, caseSensitive: true },
+    pathname,
+  );
+  const eventId = match?.params.id;
+
+  return eventId !== undefined && eventIdSchema.safeParse(eventId).success;
+};
+
 const isValidOrganizerEditPath = (pathname: string): boolean => {
   const match = matchPath(
     { path: ROUTE_PATHS.ORGANIZER.EDIT_EVENT, end: true, caseSensitive: true },
@@ -100,7 +113,8 @@ const isAllowedDestination = (pathname: string, role?: UserRole): boolean => {
     isValidOrganizerEditPath(pathname);
   const attendeeAllowed =
     isExactRoute(pathname, ROUTE_PATHS.ATTENDEE.DASHBOARD) ||
-    isExactRoute(pathname, ROUTE_PATHS.ATTENDEE.BOOKINGS);
+    isExactRoute(pathname, ROUTE_PATHS.ATTENDEE.BOOKINGS) ||
+    isValidPublicEventDetailPath(pathname);
 
   return role === "ORGANIZER"
     ? organizerAllowed

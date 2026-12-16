@@ -29,3 +29,9 @@ export interface PublicEventsData {
 }
 
 export type PublicEventsResponse = ApiResponse<PublicEventsData>;
+
+export interface PublicEventDetailData {
+  event: PublicEvent;
+}
+
+export type PublicEventDetailResponse = ApiResponse<PublicEventDetailData>;

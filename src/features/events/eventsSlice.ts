@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { isCancel } from "axios";
+import { z } from "zod";
 import type { RootState } from "../../app/store";
 import { api } from "../../api/axios";
 import { API_ENDPOINTS } from "../../constants/api.constants";
@@ -7,6 +8,7 @@ import type { ApiError, ApiStatus } from "../../types/api.types";
 import { normalizeApiError } from "../../utils/error.utils";
 import type {
   PublicEvent,
+  PublicEventDetailResponse,
   PublicEventQuery,
   PublicEventsResponse,
 } from "./event.types";
@@ -16,6 +18,11 @@ export interface EventsState {
   publicEventsStatus: ApiStatus;
   publicEventsError: ApiError | null;
   publicEventsRequestId: string | null;
+  selectedEvent: PublicEvent | null;
+  selectedEventStatus: ApiStatus;
+  selectedEventError: ApiError | null;
+  selectedEventRequestId: string | null;
+  selectedEventId: string | null;
 }
 
 const initialState: EventsState = {
@@ -23,12 +30,19 @@ const initialState: EventsState = {
   publicEventsStatus: "idle",
   publicEventsError: null,
   publicEventsRequestId: null,
+  selectedEvent: null,
+  selectedEventStatus: "idle",
+  selectedEventError: null,
+  selectedEventRequestId: null,
+  selectedEventId: null,
 };
 
 const fallbackApiError: ApiError = {
   code: "UNKNOWN_ERROR",
   message: "An unexpected error occurred.",
 };
+
+const eventIdSchema = z.string().uuid();
 
 export const fetchPublicEvents = createAsyncThunk<
   PublicEvent[],
@@ -62,6 +76,37 @@ export const fetchPublicEvents = createAsyncThunk<
   },
 );
 
+export const fetchPublicEventDetail = createAsyncThunk<
+  PublicEvent,
+  string,
+  { rejectValue: ApiError }
+>(
+  "events/fetchPublicEventDetail",
+  async (eventId, { rejectWithValue, signal }) => {
+    if (!eventIdSchema.safeParse(eventId).success) {
+      return rejectWithValue({
+        code: "VALIDATION_ERROR",
+        message: "Invalid event ID.",
+      });
+    }
+
+    try {
+      const response = await api.get<PublicEventDetailResponse>(
+        API_ENDPOINTS.EVENTS.DETAIL(eventId),
+        { signal },
+      );
+
+      return response.data.data.event;
+    } catch (error: unknown) {
+      if (signal.aborted || isCancel(error)) {
+        throw error;
+      }
+
+      return rejectWithValue(normalizeApiError(error));
+    }
+  },
+);
+
 const eventsSlice = createSlice({
   name: "events",
   initialState,
@@ -69,7 +114,22 @@ const eventsSlice = createSlice({
     clearPublicEventsError: (state) => {
       state.publicEventsError = null;
     },
-    resetPublicEvents: () => initialState,
+    resetPublicEvents: (state) => {
+      state.publicEvents = [];
+      state.publicEventsStatus = "idle";
+      state.publicEventsError = null;
+      state.publicEventsRequestId = null;
+    },
+    clearSelectedEventError: (state) => {
+      state.selectedEventError = null;
+    },
+    resetSelectedEvent: (state) => {
+      state.selectedEvent = null;
+      state.selectedEventStatus = "idle";
+      state.selectedEventError = null;
+      state.selectedEventRequestId = null;
+      state.selectedEventId = null;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -103,11 +163,56 @@ const eventsSlice = createSlice({
 
         state.publicEventsStatus = "failed";
         state.publicEventsError = action.payload ?? fallbackApiError;
+      })
+      .addCase(fetchPublicEventDetail.pending, (state, action) => {
+        state.selectedEventStatus = "pending";
+        state.selectedEventError = null;
+        state.selectedEvent = null;
+        state.selectedEventId = action.meta.arg;
+        state.selectedEventRequestId = action.meta.requestId;
+      })
+      .addCase(fetchPublicEventDetail.fulfilled, (state, action) => {
+        if (
+          state.selectedEventRequestId !== action.meta.requestId ||
+          state.selectedEventId !== action.meta.arg
+        ) {
+          return;
+        }
+
+        state.selectedEvent = action.payload;
+        state.selectedEventStatus = "success";
+        state.selectedEventError = null;
+        state.selectedEventRequestId = null;
+      })
+      .addCase(fetchPublicEventDetail.rejected, (state, action) => {
+        if (
+          state.selectedEventRequestId !== action.meta.requestId ||
+          state.selectedEventId !== action.meta.arg
+        ) {
+          return;
+        }
+
+        state.selectedEventRequestId = null;
+        state.selectedEvent = null;
+
+        if (action.meta.aborted) {
+          state.selectedEventStatus = "idle";
+          state.selectedEventError = null;
+          return;
+        }
+
+        state.selectedEventStatus = "failed";
+        state.selectedEventError = action.payload ?? fallbackApiError;
       });
   },
 });
 
-export const { clearPublicEventsError, resetPublicEvents } = eventsSlice.actions;
+export const {
+  clearPublicEventsError,
+  resetPublicEvents,
+  clearSelectedEventError,
+  resetSelectedEvent,
+} = eventsSlice.actions;
 
 export const selectPublicEvents = (state: RootState): PublicEvent[] =>
   state.events.publicEvents;
@@ -115,5 +220,13 @@ export const selectPublicEventsStatus = (state: RootState): ApiStatus =>
   state.events.publicEventsStatus;
 export const selectPublicEventsError = (state: RootState): ApiError | null =>
   state.events.publicEventsError;
+export const selectSelectedEvent = (state: RootState): PublicEvent | null =>
+  state.events.selectedEvent;
+export const selectSelectedEventStatus = (state: RootState): ApiStatus =>
+  state.events.selectedEventStatus;
+export const selectSelectedEventError = (state: RootState): ApiError | null =>
+  state.events.selectedEventError;
+export const selectSelectedEventId = (state: RootState): string | null =>
+  state.events.selectedEventId;
 
 export const eventsReducer = eventsSlice.reducer;
