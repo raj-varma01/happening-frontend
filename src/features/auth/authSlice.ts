@@ -38,6 +38,8 @@ export interface AuthState {
   meRequestId: string | null;
   meAccessToken: string | null;
   credentialsRequestId: string | null;
+  acceptedAuthRequestId: string | null;
+  acceptedAuthOperation: "login" | "register" | null;
 }
 
 interface CredentialsPayload {
@@ -60,6 +62,8 @@ const initialState: AuthState = {
   meRequestId: null,
   meAccessToken: null,
   credentialsRequestId: null,
+  acceptedAuthRequestId: null,
+  acceptedAuthOperation: null,
 };
 
 const fallbackApiError: ApiError = {
@@ -144,6 +148,8 @@ const authSlice = createSlice({
       state.meRequestId = null;
       state.meAccessToken = null;
       state.credentialsRequestId = null;
+      state.acceptedAuthRequestId = null;
+      state.acceptedAuthOperation = null;
     },
     setRestoringToken: (state, action: PayloadAction<string>) => {
       state.user = null;
@@ -156,6 +162,8 @@ const authSlice = createSlice({
       state.meRequestId = null;
       state.meAccessToken = null;
       state.credentialsRequestId = null;
+      state.acceptedAuthRequestId = null;
+      state.acceptedAuthOperation = null;
     },
     clearCredentials: (state) => {
       state.user = null;
@@ -172,6 +180,8 @@ const authSlice = createSlice({
       state.meRequestId = null;
       state.meAccessToken = null;
       state.credentialsRequestId = null;
+      state.acceptedAuthRequestId = null;
+      state.acceptedAuthOperation = null;
     },
     setInitialized: (state, action: PayloadAction<boolean>) => {
       state.isInitialized = action.payload;
@@ -189,6 +199,8 @@ const authSlice = createSlice({
         state.registerError = null;
         state.registerRequestId = action.meta.requestId;
         state.credentialsRequestId = action.meta.requestId;
+        state.acceptedAuthRequestId = null;
+        state.acceptedAuthOperation = null;
         state.meRequestId = null;
         state.meAccessToken = null;
       })
@@ -207,6 +219,8 @@ const authSlice = createSlice({
         state.registerRequestId = null;
         state.loginRequestId = null;
         state.credentialsRequestId = null;
+        state.acceptedAuthRequestId = action.meta.requestId;
+        state.acceptedAuthOperation = "register";
         state.meRequestId = null;
         state.meAccessToken = null;
       })
@@ -229,6 +243,8 @@ const authSlice = createSlice({
         state.loginError = null;
         state.loginRequestId = action.meta.requestId;
         state.credentialsRequestId = action.meta.requestId;
+        state.acceptedAuthRequestId = null;
+        state.acceptedAuthOperation = null;
         state.meRequestId = null;
         state.meAccessToken = null;
       })
@@ -247,6 +263,8 @@ const authSlice = createSlice({
         state.loginRequestId = null;
         state.registerRequestId = null;
         state.credentialsRequestId = null;
+        state.acceptedAuthRequestId = action.meta.requestId;
+        state.acceptedAuthOperation = "login";
         state.meRequestId = null;
         state.meAccessToken = null;
       })

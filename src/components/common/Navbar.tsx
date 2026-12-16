@@ -4,6 +4,7 @@ import {
   useNavigate,
   type NavLinkRenderProps,
 } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { getDashboardPath, ROUTE_PATHS } from "../../constants/route.constants";
 import {
@@ -28,7 +29,8 @@ export function Navbar() {
 
   const handleLogout = (): void => {
     dispatch(logout());
-    navigate(ROUTE_PATHS.AUTH.LOGIN, { replace: true });
+    toast.success("Logged out successfully");
+    navigate(ROUTE_PATHS.AUTH.LOGIN, { replace: true, state: null });
   };
 
   const showAuthenticatedNavigation =

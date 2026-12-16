@@ -1,13 +1,26 @@
+import toast from "react-hot-toast";
 import { store } from "./store";
 import {
   logout,
   selectAccessToken,
+  selectIsAuthenticated,
+  selectIsInitialized,
 } from "../features/auth/authSlice";
 import { getTokenExpiration } from "../utils/token.utils";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 let activeCleanup: (() => void) | null = null;
+let notifiedExpirationToken: string | null = null;
+
+export function notifySessionExpiration(token: string): void {
+  if (notifiedExpirationToken === token) {
+    return;
+  }
+
+  notifiedExpirationToken = token;
+  toast.error("Your session has expired. Please log in again.");
+}
 
 export function initializeSessionExpiration(): () => void {
   activeCleanup?.();
@@ -27,6 +40,10 @@ export function initializeSessionExpiration(): () => void {
     clearExpirationTimer();
     scheduledToken = token;
 
+    if (token === null) {
+      notifiedExpirationToken = null;
+    }
+
     if (isCleanedUp || token === null) {
       return;
     }
@@ -34,6 +51,10 @@ export function initializeSessionExpiration(): () => void {
     const expiration = getTokenExpiration(token);
     if (expiration === null || expiration <= Date.now()) {
       scheduledToken = null;
+      const state = store.getState();
+      if (selectIsInitialized(state) && selectIsAuthenticated(state)) {
+        notifySessionExpiration(token);
+      }
       store.dispatch(logout());
       return;
     }
@@ -52,6 +73,10 @@ export function initializeSessionExpiration(): () => void {
       const remainingLifetime = expiration - Date.now();
       if (remainingLifetime <= 0) {
         scheduledToken = null;
+        const state = store.getState();
+        if (selectIsInitialized(state) && selectIsAuthenticated(state)) {
+          notifySessionExpiration(token);
+        }
         store.dispatch(logout());
         return;
       }

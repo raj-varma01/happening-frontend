@@ -1,13 +1,14 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAppSelector } from "../app/hooks";
-import { getDashboardPath } from "../constants/route.constants";
 import {
   selectCurrentUser,
   selectIsAuthenticated,
   selectIsInitialized,
 } from "../features/auth/authSlice";
+import { getPostAuthRedirect } from "../utils/navigation.utils";
 
 export function GuestRoute() {
+  const location = useLocation();
   const isInitialized = useAppSelector(selectIsInitialized);
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const currentUser = useAppSelector(selectCurrentUser);
@@ -21,7 +22,7 @@ export function GuestRoute() {
   }
 
   if (isAuthenticated && currentUser !== null) {
-    return <Navigate to={getDashboardPath(currentUser.role)} replace />;
+    return <Navigate to={getPostAuthRedirect(currentUser.role, location.state)} replace />;
   }
 
   return <Outlet />;
