@@ -1,15 +1,31 @@
 import { configureStore } from "@reduxjs/toolkit"
-
-type TemporaryRootState = Record<string, never>
-
-// Replace this reducer when the first feature slice is implemented.
-const temporaryRootReducer = (
-  state: TemporaryRootState = {},
-): TemporaryRootState => state
+import { authReducer } from "../features/auth/authSlice"
+import { removeStoredAccessToken, storeAccessToken } from "../utils/session.utils"
 
 export const store = configureStore({
-  reducer: temporaryRootReducer,
+  reducer: {
+    auth: authReducer,
+  },
   devTools: import.meta.env.DEV,
+})
+
+let previousAccessToken = store.getState().auth.accessToken
+
+store.subscribe(() => {
+  const currentAccessToken = store.getState().auth.accessToken
+
+  if (currentAccessToken === previousAccessToken) {
+    return
+  }
+
+  previousAccessToken = currentAccessToken
+
+  if (currentAccessToken === null) {
+    removeStoredAccessToken()
+    return
+  }
+
+  storeAccessToken(currentAccessToken)
 })
 
 export type RootState = ReturnType<typeof store.getState>
