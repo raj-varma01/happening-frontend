@@ -35,3 +35,43 @@ export interface PublicEventDetailData {
 }
 
 export type PublicEventDetailResponse = ApiResponse<PublicEventDetailData>;
+
+/** The organizer event representation is identical to the public event record. */
+export type OrganizerEvent = PublicEvent;
+
+export interface OrganizerEventsData {
+  events: OrganizerEvent[];
+}
+
+export type OrganizerEventsResponse = ApiResponse<OrganizerEventsData>;
+
+export interface CreateEventRequest {
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  capacity: number;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+}
+
+export type CreateEventResponse = PublicEventDetailResponse;
+
+export interface UpdateEventRequest {
+  title?: string;
+  description?: string | null;
+  location?: string | null;
+  capacity?: number;
+  startsAt?: string;
+  endsAt?: string;
+  timeZone?: string;
+}
+
+export type UpdateEventResponse = PublicEventDetailResponse;
+
+export type PublishEventResponse = PublicEventDetailResponse;
+
+export type CancelEventResponse = PublicEventDetailResponse;
+
+/** DELETE /events/:id returns 204 with no response body. */
+export type DeleteEventResponse = void;
