@@ -22,11 +22,14 @@ import type {
   OrganizerEventsResponse,
   PublishEventResponse,
   PublicEvent,
+  PublicEventDetail,
   PublicEventDetailResponse,
   PublicEventQuery,
   PublicEventsResponse,
   UpdateEventRequest,
   UpdateEventResponse,
+  EventAttendee,
+  EventAttendeesResponse,
 } from "./event.types";
 
 export interface EventsState {
@@ -34,7 +37,7 @@ export interface EventsState {
   publicEventsStatus: ApiStatus;
   publicEventsError: ApiError | null;
   publicEventsRequestId: string | null;
-  selectedEvent: PublicEvent | null;
+  selectedEvent: PublicEventDetail | null;
   selectedEventStatus: ApiStatus;
   selectedEventError: ApiError | null;
   selectedEventRequestId: string | null;
@@ -45,6 +48,11 @@ export interface EventsState {
   organizerEventsRequestId: string | null;
   organizerEventsAcceptedRequestId: string | null;
   organizerEventsHasLoaded: boolean;
+  attendees: EventAttendee[];
+  attendeesStatus: ApiStatus;
+  attendeesError: ApiError | null;
+  attendeesRequestId: string | null;
+  attendeesEventId: string | null;
   createEventStatus: ApiStatus;
   createEventError: ApiError | null;
   createEventRequestId: string | null;
@@ -87,6 +95,11 @@ const initialState: EventsState = {
   organizerEventsRequestId: null,
   organizerEventsAcceptedRequestId: null,
   organizerEventsHasLoaded: false,
+  attendees: [],
+  attendeesStatus: "idle",
+  attendeesError: null,
+  attendeesRequestId: null,
+  attendeesEventId: null,
   createEventStatus: "idle",
   createEventError: null,
   createEventRequestId: null,
@@ -127,6 +140,11 @@ const clearOrganizerStateFields = (state: EventsState): void => {
   state.organizerEventsRequestId = null;
   state.organizerEventsAcceptedRequestId = null;
   state.organizerEventsHasLoaded = false;
+  state.attendees = [];
+  state.attendeesStatus = "idle";
+  state.attendeesError = null;
+  state.attendeesRequestId = null;
+  state.attendeesEventId = null;
   state.createEventStatus = "idle";
   state.createEventError = null;
   state.createEventRequestId = null;
@@ -193,7 +211,7 @@ export const fetchPublicEvents = createAsyncThunk<
 );
 
 export const fetchPublicEventDetail = createAsyncThunk<
-  PublicEvent,
+  PublicEventDetail,
   string,
   { rejectValue: ApiError }
 >(
@@ -268,6 +286,36 @@ export const fetchOrganizerEvents = createAsyncThunk<
       return rejectWithValue(normalizeApiError(error));
     }
   },
+);
+
+export const fetchEventAttendees = createAsyncThunk<
+  EventAttendee[],
+  string,
+  { state: RootState; rejectValue: ApiError }
+>(
+  "events/fetchEventAttendees",
+  async (eventId, { getState, rejectWithValue, signal }) => {
+    if (!eventIdSchema.safeParse(eventId).success) {
+      return rejectWithValue({ code: "VALIDATION_ERROR", message: "Invalid event ID." });
+    }
+    const state = getState();
+    const accessToken = selectAccessToken(state);
+    const currentUser = selectCurrentUser(state);
+    if (!selectIsInitialized(state) || !selectIsAuthenticated(state) || accessToken === null || isTokenExpired(accessToken)) {
+      return rejectWithValue({ code: "UNAUTHORIZED", message: "Authentication required" });
+    }
+    if (currentUser?.role !== "ORGANIZER") {
+      return rejectWithValue({ code: "FORBIDDEN", message: "You are not authorized to perform this action" });
+    }
+    try {
+      const response = await api.get<EventAttendeesResponse>(API_ENDPOINTS.EVENTS.ATTENDEES(eventId), { signal });
+      return response.data.data.attendees;
+    } catch (error: unknown) {
+      if (signal.aborted || isCancel(error)) throw error;
+      return rejectWithValue(normalizeApiError(error));
+    }
+  },
+  { condition: (eventId, { getState }) => getState().events.attendeesStatus !== "pending" || getState().events.attendeesEventId !== eventId },
 );
 
 export const createEvent = createAsyncThunk<
@@ -643,6 +691,13 @@ const eventsSlice = createSlice({
       state.organizerEventsAcceptedRequestId = null;
       state.organizerEventsHasLoaded = false;
     },
+    resetEventAttendees: (state) => {
+      state.attendees = [];
+      state.attendeesStatus = "idle";
+      state.attendeesError = null;
+      state.attendeesRequestId = null;
+      state.attendeesEventId = null;
+    },
     resetCreateEventState: (state) => {
       state.createEventStatus = "idle";
       state.createEventError = null;
@@ -798,6 +853,30 @@ const eventsSlice = createSlice({
 
         state.organizerEventsStatus = "failed";
         state.organizerEventsError = action.payload ?? fallbackApiError;
+      })
+      .addCase(fetchEventAttendees.pending, (state, action) => {
+        state.attendees = [];
+        state.attendeesStatus = "pending";
+        state.attendeesError = null;
+        state.attendeesRequestId = action.meta.requestId;
+        state.attendeesEventId = action.meta.arg;
+      })
+      .addCase(fetchEventAttendees.fulfilled, (state, action) => {
+        if (state.attendeesRequestId !== action.meta.requestId || state.attendeesEventId !== action.meta.arg) return;
+        state.attendees = action.payload;
+        state.attendeesStatus = "success";
+        state.attendeesRequestId = null;
+      })
+      .addCase(fetchEventAttendees.rejected, (state, action) => {
+        if (state.attendeesRequestId !== action.meta.requestId || state.attendeesEventId !== action.meta.arg) return;
+        state.attendeesRequestId = null;
+        if (action.meta.aborted) {
+          state.attendeesStatus = "idle";
+          state.attendeesError = null;
+          return;
+        }
+        state.attendeesStatus = "failed";
+        state.attendeesError = action.payload ?? fallbackApiError;
       })
       .addCase(createEvent.pending, (state, action) => {
         state.createEventStatus = "pending";
@@ -1063,6 +1142,7 @@ export const {
   clearUpdateEventError,
   clearCreateEventError,
   resetOrganizerEvents,
+  resetEventAttendees,
   resetCreateEventState,
   resetUpdateEventState,
   resetPublishEventState,
@@ -1080,7 +1160,7 @@ export const selectPublicEventsStatus = (state: RootState): ApiStatus =>
   state.events.publicEventsStatus;
 export const selectPublicEventsError = (state: RootState): ApiError | null =>
   state.events.publicEventsError;
-export const selectSelectedEvent = (state: RootState): PublicEvent | null =>
+export const selectSelectedEvent = (state: RootState): PublicEventDetail | null =>
   state.events.selectedEvent;
 export const selectSelectedEventStatus = (state: RootState): ApiStatus =>
   state.events.selectedEventStatus;
@@ -1098,6 +1178,10 @@ export const selectOrganizerEventsAcceptedRequestId = (state: RootState): string
   state.events.organizerEventsAcceptedRequestId;
 export const selectOrganizerEventsHasLoaded = (state: RootState): boolean =>
   state.events.organizerEventsHasLoaded;
+export const selectEventAttendees = (state: RootState): EventAttendee[] => state.events.attendees;
+export const selectEventAttendeesStatus = (state: RootState): ApiStatus => state.events.attendeesStatus;
+export const selectEventAttendeesError = (state: RootState): ApiError | null => state.events.attendeesError;
+export const selectEventAttendeesEventId = (state: RootState): string | null => state.events.attendeesEventId;
 export const selectCreateEventStatus = (state: RootState): ApiStatus =>
   state.events.createEventStatus;
 export const selectCreateEventError = (state: RootState): ApiError | null =>

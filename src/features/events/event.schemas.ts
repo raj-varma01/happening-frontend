@@ -81,12 +81,12 @@ const eventFormBaseSchema = z
     description: z
       .string({ error: "Description must be text" })
       .trim()
-      .transform((value) => (value === "" ? null : value)),
+      .min(1, { error: "Description is required" }),
     location: z
       .string({ error: "Location must be text" })
       .trim()
-      .max(255, { error: "Location must be at most 255 characters" })
-      .transform((value) => (value === "" ? null : value)),
+      .min(1, { error: "Location is required" })
+      .max(255, { error: "Location must be at most 255 characters" }),
     capacity: eventCapacity,
     startsAt: eventLocalDateTime,
     endsAt: eventLocalDateTime,

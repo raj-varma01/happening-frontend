@@ -10,6 +10,7 @@ export const API_ENDPOINTS = {
     MINE: "/events/mine",
     CREATE: "/events",
     DETAIL: (id: string) => `/events/${id}`,
+    ATTENDEES: (id: string) => `/events/${id}/attendees`,
     UPDATE: (id: string) => `/events/${id}`,
     DELETE: (id: string) => `/events/${id}`,
     PUBLISH: (id: string) => `/events/${id}/publish`,

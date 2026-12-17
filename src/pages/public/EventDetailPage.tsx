@@ -201,6 +201,8 @@ export function EventDetailPage() {
     selectedEvent.status === "PUBLISHED" &&
     hasValidStartTime &&
     startsAt > bookingNow;
+  const isSoldOut = selectedEvent?.remainingCapacity === 0;
+  const canBookEvent = isBookable && !isSoldOut;
   const confirmedBooking =
     selectedEvent !== null &&
     bookings.some(
@@ -254,7 +256,7 @@ export function EventDetailPage() {
   const handleBookEvent = async (): Promise<void> => {
     if (
       eventId === undefined ||
-      !isBookable ||
+      !canBookEvent ||
       !isAuthInitialized ||
       !isAuthenticated ||
       currentUser?.role !== "ATTENDEE" ||
@@ -264,11 +266,12 @@ export function EventDetailPage() {
       return;
     }
 
-    const result = await dispatch(createBooking(eventId));
+  const result = await dispatch(createBooking(eventId));
     if (
       createBooking.fulfilled.match(result) &&
       store.getState().bookings.createAcceptedRequestId === result.meta.requestId
     ) {
+      void dispatch(fetchPublicEventDetail(eventId));
       toast.success("Booking confirmed successfully.");
     }
   };
@@ -346,6 +349,15 @@ export function EventDetailPage() {
                 {formatEventDateTime(selectedEvent.startsAt, selectedEvent.timeZone)}
               </dd>
             </div>
+            <div className="min-w-0">
+              <dt className="flex items-center gap-2 font-medium text-slate-700">
+                <Users aria-hidden="true" className="size-4 shrink-0 text-slate-500" />
+                Availability
+              </dt>
+              <dd className="mt-1 break-words">
+                {isSoldOut ? "Sold out" : `${selectedEvent.remainingCapacity} available of ${selectedEvent.capacity}`}
+              </dd>
+            </div>
 
             <div className="min-w-0">
               <dt className="flex items-center gap-2 font-medium text-slate-700">
@@ -407,7 +419,14 @@ export function EventDetailPage() {
               Book this event
             </h2>
 
-            {!isBookable && (
+            {isSoldOut && (
+              <div className="mt-3 space-y-1 text-sm text-red-700">
+                <h3 className="font-medium">Sold out</h3>
+                <p>This event has no remaining places.</p>
+              </div>
+            )}
+
+            {!isBookable && !isSoldOut && (
               <div className="mt-3 space-y-1 text-sm text-slate-600">
                 <h3 className="font-medium text-slate-800">
                   {hasEventStarted ? "Booking closed" : "Booking unavailable"}
@@ -424,7 +443,7 @@ export function EventDetailPage() {
               <p className="mt-3 text-sm text-slate-600">Checking your session...</p>
             )}
 
-            {isBookable && isAuthInitialized && !isAuthenticated && (
+            {canBookEvent && isAuthInitialized && !isAuthenticated && (
               <div className="mt-3 space-y-3">
                 <p className="text-sm text-slate-600">
                   An attendee account is required to book this event.
@@ -439,7 +458,7 @@ export function EventDetailPage() {
               </div>
             )}
 
-            {isBookable &&
+            {canBookEvent &&
               isAuthInitialized &&
               isAuthenticated &&
               currentUser?.role === "ATTENDEE" && (
@@ -491,7 +510,7 @@ export function EventDetailPage() {
                 </div>
               )}
 
-            {isBookable &&
+            {canBookEvent &&
               isAuthInitialized &&
               isAuthenticated &&
               currentUser?.role === "ORGANIZER" && (

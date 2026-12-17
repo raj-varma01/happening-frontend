@@ -31,8 +31,13 @@ export interface PublicEventsData {
 export type PublicEventsResponse = ApiResponse<PublicEventsData>;
 
 export interface PublicEventDetailData {
-  event: PublicEvent;
+  event: PublicEventDetail;
 }
+
+export type PublicEventDetail = PublicEvent & {
+  confirmedBookingCount: number;
+  remainingCapacity: number;
+};
 
 export type PublicEventDetailResponse = ApiResponse<PublicEventDetailData>;
 
@@ -47,8 +52,8 @@ export type OrganizerEventsResponse = ApiResponse<OrganizerEventsData>;
 
 export interface CreateEventRequest {
   title: string;
-  description?: string | null;
-  location?: string | null;
+  description: string;
+  location: string;
   capacity: number;
   startsAt: string;
   endsAt: string;
@@ -59,8 +64,8 @@ export type CreateEventResponse = PublicEventDetailResponse;
 
 export interface UpdateEventRequest {
   title?: string;
-  description?: string | null;
-  location?: string | null;
+  description?: string;
+  location?: string;
   capacity?: number;
   startsAt?: string;
   endsAt?: string;
@@ -72,6 +77,17 @@ export type UpdateEventResponse = PublicEventDetailResponse;
 export type PublishEventResponse = PublicEventDetailResponse;
 
 export type CancelEventResponse = PublicEventDetailResponse;
+
+export interface EventAttendee {
+  attendeeId: string;
+  name: string;
+  email: string;
+  registeredAt: string;
+}
+
+export interface EventAttendeesResponse {
+  data: { attendees: EventAttendee[] };
+}
 
 /** DELETE /events/:id returns 204 with no response body. */
 export type DeleteEventResponse = void;

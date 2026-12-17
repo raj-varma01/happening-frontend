@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, CircleX, Clock3, MapPin, Ticket } from "lucide-react";
 import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
 import { Button } from "../../components/ui/Button";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { getEventDetailPath, ROUTE_PATHS } from "../../constants/route.constants";
 import { selectAccessToken, selectCurrentUser } from "../../features/auth/authSlice";
 import {
@@ -14,6 +16,15 @@ import {
   selectAttendeeDashboardError,
   selectAttendeeDashboardStatus,
 } from "../../features/dashboard/dashboardSlice";
+import {
+  cancelBooking,
+  clearCancelError,
+  fetchMyBookings,
+  selectCancelBookingId,
+  selectCancelError,
+  selectCancelStatus,
+} from "../../features/bookings/bookingsSlice";
+import { store } from "../../app/store";
 import type {
   AttendeeDashboardBooking,
   AttendeeDashboardEvent,
@@ -50,7 +61,7 @@ function formatEventStart(event: AttendeeDashboardEvent): string {
   }
 }
 
-function BookingCard({ booking }: { booking: AttendeeDashboardBooking }) {
+function BookingCard({ booking, onCancel }: { booking: AttendeeDashboardBooking; onCancel: (bookingId: string) => void }) {
   const bookingStatus = bookingStatuses[booking.status];
   const eventStatus = eventStatuses[booking.event.status];
   const isCancelledEvent = booking.event.status === "CANCELLED";
@@ -106,6 +117,9 @@ function BookingCard({ booking }: { booking: AttendeeDashboardBooking }) {
       ) : (
         <p className="text-sm text-slate-500">This event is not publicly available.</p>
       )}
+      {booking.status === "CONFIRMED" && !isCancelledEvent && (
+        <Button type="button" variant="danger" onClick={() => onCancel(booking.id)}>Cancel Booking</Button>
+      )}
     </article>
   );
 }
@@ -117,6 +131,7 @@ interface BookingSectionProps {
   emptyTitle: string;
   emptyDescription: string;
   icon: typeof CalendarDays;
+  onCancel: (bookingId: string) => void;
 }
 
 function BookingSection({
@@ -126,6 +141,7 @@ function BookingSection({
   emptyTitle,
   emptyDescription,
   icon: Icon,
+  onCancel,
 }: BookingSectionProps) {
   const headingId = `${heading.toLowerCase().replaceAll(" ", "-")}-heading`;
 
@@ -140,7 +156,7 @@ function BookingSection({
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {bookings.map((booking) => (
-            <BookingCard key={booking.id} booking={booking} />
+            <BookingCard key={booking.id} booking={booking} onCancel={onCancel} />
           ))}
         </div>
       )}
@@ -156,6 +172,10 @@ export function AttendeeDashboardPage() {
   const accessToken = useAppSelector(selectAccessToken);
   const userId = useAppSelector(selectCurrentUser)?.id;
   const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const [pendingCancellationId, setPendingCancellationId] = useState<string | null>(null);
+  const cancelStatus = useAppSelector(selectCancelStatus);
+  const cancelError = useAppSelector(selectCancelError);
+  const cancelBookingId = useAppSelector(selectCancelBookingId);
 
   useEffect(() => {
     const request = dispatch(fetchAttendeeDashboard());
@@ -165,6 +185,30 @@ export function AttendeeDashboardPage() {
   const isPending = status === "pending";
   const isInitialLoading = dashboard === null && (status === "idle" || isPending);
   const refreshDashboard = (): void => setRefreshAttempt((attempt) => attempt + 1);
+  const selectedCancellation = dashboard?.upcomingConfirmedBookings.find((booking) => booking.id === pendingCancellationId);
+  const isCancellingSelected = cancelStatus === "pending" && cancelBookingId === pendingCancellationId;
+  const openCancellation = (bookingId: string): void => {
+    if (cancelStatus === "pending") return;
+    dispatch(clearCancelError());
+    setPendingCancellationId(bookingId);
+  };
+  const closeCancellation = (): void => {
+    if (!isCancellingSelected) {
+      dispatch(clearCancelError());
+      setPendingCancellationId(null);
+    }
+  };
+  const confirmCancellation = async (): Promise<void> => {
+    if (pendingCancellationId === null || isCancellingSelected) return;
+    const result = await dispatch(cancelBooking(pendingCancellationId));
+    const state = store.getState().bookings;
+    if (cancelBooking.fulfilled.match(result) && state.cancelBookingId === pendingCancellationId && state.cancelAcceptedRequestId === result.meta.requestId) {
+      setPendingCancellationId(null);
+      void dispatch(fetchAttendeeDashboard());
+      void dispatch(fetchMyBookings());
+      toast.success("Booking cancelled successfully.");
+    }
+  };
 
   return (
     <section className="space-y-8" aria-labelledby="attendee-dashboard-heading">
@@ -229,6 +273,7 @@ export function AttendeeDashboardPage() {
             heading="Upcoming Bookings"
             description="Confirmed bookings for events that have not started yet."
             bookings={dashboard.upcomingConfirmedBookings}
+            onCancel={openCancellation}
             emptyTitle="No upcoming bookings"
             emptyDescription="Your upcoming confirmed bookings will appear here."
             icon={CalendarDays}
@@ -237,6 +282,7 @@ export function AttendeeDashboardPage() {
             heading="Past Bookings"
             description="Confirmed bookings for events that have already started."
             bookings={dashboard.pastConfirmedBookings}
+            onCancel={openCancellation}
             emptyTitle="No past bookings"
             emptyDescription="Your past confirmed bookings will appear here."
             icon={Clock3}
@@ -245,9 +291,23 @@ export function AttendeeDashboardPage() {
             heading="Cancelled Bookings"
             description="Your cancelled booking history."
             bookings={dashboard.cancelledBookingHistory}
+            onCancel={openCancellation}
             emptyTitle="No cancelled bookings"
             emptyDescription="Cancelled booking history will appear here."
             icon={CircleX}
+          />
+          <ConfirmDialog
+            isOpen={selectedCancellation !== undefined}
+            title="Cancel booking?"
+            description="Your booking will be retained in booking history with cancelled status."
+            confirmLabel="Cancel Booking"
+            cancelLabel="Keep Booking"
+            variant="danger"
+            isSubmitting={isCancellingSelected}
+            submittingLabel="Cancelling..."
+            error={cancelBookingId === pendingCancellationId ? cancelError?.message : null}
+            onConfirm={confirmCancellation}
+            onCancel={closeCancellation}
           />
         </>
       )}

@@ -14,6 +14,14 @@ import {
   selectOrganizerDashboardError,
   selectOrganizerDashboardStatus,
 } from "../../features/dashboard/dashboardSlice";
+import {
+  fetchEventAttendees,
+  resetEventAttendees,
+  selectEventAttendees,
+  selectEventAttendeesError,
+  selectEventAttendeesEventId,
+  selectEventAttendeesStatus,
+} from "../../features/events/eventsSlice";
 import type { EventStatus } from "../../types/common.types";
 import { formatDateTime } from "../../utils/date.utils";
 
@@ -61,11 +69,34 @@ export function OrganizerDashboardPage() {
   const accessToken = useAppSelector(selectAccessToken);
   const userId = useAppSelector(selectCurrentUser)?.id;
   const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const [attendeesEventId, setAttendeesEventId] = useState<string | null>(null);
+  const attendees = useAppSelector(selectEventAttendees);
+  const attendeesStatus = useAppSelector(selectEventAttendeesStatus);
+  const attendeesError = useAppSelector(selectEventAttendeesError);
+  const loadedAttendeesEventId = useAppSelector(selectEventAttendeesEventId);
 
   useEffect(() => {
     const request = dispatch(fetchOrganizerDashboard());
     return () => request.abort();
   }, [dispatch, refreshAttempt, accessToken, userId]);
+
+  useEffect(() => () => {
+    dispatch(resetEventAttendees());
+  }, [dispatch]);
+
+  const openAttendees = (eventId: string): void => {
+    setAttendeesEventId(eventId);
+    void dispatch(fetchEventAttendees(eventId));
+  };
+
+  const closeAttendees = (): void => {
+    setAttendeesEventId(null);
+    dispatch(resetEventAttendees());
+  };
+
+  const retryAttendees = (): void => {
+    if (attendeesEventId !== null) void dispatch(fetchEventAttendees(attendeesEventId));
+  };
 
   const isPending = status === "pending";
   const isInitialLoading = dashboard === null && (status === "idle" || isPending);
@@ -197,6 +228,7 @@ export function OrganizerDashboardPage() {
                       <th scope="col" className="px-4 py-3">Confirmed bookings</th>
                       <th scope="col" className="px-4 py-3">Remaining capacity</th>
                       <th scope="col" className="px-4 py-3">Occupancy</th>
+                      <th scope="col" className="px-4 py-3">Attendees</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -223,6 +255,11 @@ export function OrganizerDashboardPage() {
                               </div>
                             )}
                           </td>
+                          <td className="px-4 py-4">
+                            <Button type="button" variant="secondary" onClick={() => openAttendees(event.id)}>
+                              View Attendees
+                            </Button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -231,6 +268,51 @@ export function OrganizerDashboardPage() {
               </div>
             )}
           </section>
+
+          {attendeesEventId !== null && (
+            <div className="fixed inset-0 z-10 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="attendees-dialog-heading"
+                className="max-h-[80vh] w-full max-w-3xl overflow-auto rounded-md border border-slate-200 bg-white p-6 shadow-lg"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 id="attendees-dialog-heading" className="text-xl font-semibold text-slate-900">Event attendees</h2>
+                    <p className="mt-1 text-sm text-slate-600">Confirmed registrations for the selected event.</p>
+                  </div>
+                  <Button type="button" variant="secondary" onClick={closeAttendees}>Close</Button>
+                </div>
+
+                {attendeesStatus === "pending" && <LoadingState message="Loading attendees..." />}
+                {attendeesStatus === "failed" && attendeesError !== null && (
+                  <ErrorState title="Unable to load attendees" message={attendeesError.message} onRetry={retryAttendees} retryLabel="Try Again" />
+                )}
+                {attendeesStatus === "success" && loadedAttendeesEventId === attendeesEventId && attendees.length === 0 && (
+                  <EmptyState title="No attendees yet" description="Confirmed registrations will appear here." />
+                )}
+                {attendeesStatus === "success" && loadedAttendeesEventId === attendeesEventId && attendees.length > 0 && (
+                  <div className="mt-5 overflow-x-auto rounded-md border border-slate-200">
+                    <table className="w-full min-w-[560px] text-left text-sm text-slate-700">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+                        <tr><th scope="col" className="px-4 py-3">Name</th><th scope="col" className="px-4 py-3">Email</th><th scope="col" className="px-4 py-3">Registration time</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {attendees.map((attendee) => (
+                          <tr key={attendee.attendeeId}>
+                            <td className="break-words px-4 py-3">{attendee.name}</td>
+                            <td className="break-all px-4 py-3">{attendee.email}</td>
+                            <td className="break-words px-4 py-3">{formatEventStart(attendee.registeredAt, "UTC")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
         </>
       )}
     </section>

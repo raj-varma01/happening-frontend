@@ -9,9 +9,8 @@ import type {
 } from "../features/events/event.types";
 import { resolveEventTimestamp, toLocalDateTime, toUTC } from "./date.utils";
 
-function optionalText(value: string | null): string | null {
-  const normalized = value?.trim() ?? "";
-  return normalized === "" ? null : normalized;
+function normalizedText(value: string | null): string {
+  return value?.trim() ?? "";
 }
 
 function safeLocalDateTime(date: string, timeZone: string): string {
@@ -62,10 +61,10 @@ export function toUpdateEventRequest(
   originalEvent: OrganizerEvent,
 ): UpdateEventRequest {
   const request: UpdateEventRequest = {};
-  const description = optionalText(values.description);
-  const location = optionalText(values.location);
-  const originalDescription = optionalText(originalEvent.description);
-  const originalLocation = optionalText(originalEvent.location);
+  const description = normalizedText(values.description);
+  const location = normalizedText(values.location);
+  const originalDescription = normalizedText(originalEvent.description);
+  const originalLocation = normalizedText(originalEvent.location);
 
   if (values.title !== originalEvent.title) request.title = values.title;
   if (description !== originalDescription) request.description = description;
