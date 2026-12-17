@@ -2,23 +2,27 @@ import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getEventDetailPath } from "../../constants/route.constants";
 import type { PublicEvent } from "../../features/events/event.types";
-import { formatDateTime } from "../../utils/date.utils";
 
 export interface EventCardProps {
   event: PublicEvent;
 }
 
-function formatEventDateTime(date: string, timeZone: string): string {
+function formatEventDateTime(date: string): string {
   try {
-    return formatDateTime(date, timeZone);
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(parsedDate);
   } catch {
     return "Date unavailable";
   }
 }
 
 export function EventCard({ event }: EventCardProps) {
-  const startsAt = formatEventDateTime(event.startsAt, event.timeZone);
-  const endsAt = formatEventDateTime(event.endsAt, event.timeZone);
+  const startsAt = formatEventDateTime(event.startsAt);
+  const endsAt = formatEventDateTime(event.endsAt);
 
   return (
     <Link

@@ -8,7 +8,7 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
 import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { getEventDetailPath, ROUTE_PATHS } from "../../constants/route.constants";
+import { getEventDetailPath } from "../../constants/route.constants";
 import { selectAccessToken, selectCurrentUser } from "../../features/auth/authSlice";
 import {
   fetchAttendeeDashboard,
@@ -30,10 +30,6 @@ import type {
   AttendeeDashboardEvent,
 } from "../../features/dashboard/dashboard.types";
 import type { BookingStatus, EventStatus } from "../../types/common.types";
-import { formatDateTime } from "../../utils/date.utils";
-
-const linkClasses =
-  "inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2";
 
 const eventStatuses: Record<EventStatus, { label: string; className: string }> = {
   DRAFT: { label: "Draft", className: "bg-slate-100 text-slate-700" },
@@ -55,7 +51,12 @@ const summaryCards = [
 
 function formatEventStart(event: AttendeeDashboardEvent): string {
   try {
-    return `${formatDateTime(event.startsAt, event.timeZone)} (${event.timeZone})`;
+    const parsedDate = new Date(event.startsAt);
+    if (Number.isNaN(parsedDate.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(parsedDate);
   } catch {
     return "Date unavailable";
   }
@@ -72,7 +73,6 @@ function BookingCard({ booking, onCancel }: { booking: AttendeeDashboardBooking;
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h3 className="break-words text-lg font-semibold text-slate-900">{booking.event.title}</h3>
-          <p className="mt-1 break-all text-sm text-slate-500">Event ID: {booking.eventId}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${bookingStatus.className}`}>
@@ -107,19 +107,22 @@ function BookingCard({ booking, onCancel }: { booking: AttendeeDashboardBooking;
         </p>
       )}
 
-      {isPublicEvent ? (
-        <Link
-          to={getEventDetailPath(booking.event.id)}
-          className="inline-flex text-sm font-medium text-blue-700 underline-offset-2 hover:text-blue-900 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2"
-        >
-          View Event
-        </Link>
-      ) : (
-        <p className="text-sm text-slate-500">This event is not publicly available.</p>
-      )}
-      {booking.status === "CONFIRMED" && !isCancelledEvent && (
-        <Button type="button" variant="danger" onClick={() => onCancel(booking.id)}>Cancel Booking</Button>
-      )}
+      <div className="flex flex-wrap items-center gap-4">
+        {isPublicEvent ? (
+          <Link
+            to={getEventDetailPath(booking.event.id)}
+            state={{ from: "attendee-dashboard" }}
+            className="inline-flex text-sm font-medium text-blue-700 underline-offset-2 hover:text-blue-900 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2"
+          >
+            View Event
+          </Link>
+        ) : (
+          <p className="text-sm text-slate-500">This event is not publicly available.</p>
+        )}
+        {booking.status === "CONFIRMED" && !isCancelledEvent && (
+          <Button type="button" variant="danger" onClick={() => onCancel(booking.id)}>Cancel Booking</Button>
+        )}
+      </div>
     </article>
   );
 }
@@ -218,24 +221,6 @@ export function AttendeeDashboardPage() {
             Attendee Dashboard
           </h1>
           <p className="mt-2 text-slate-600">An overview of your event bookings and booking history.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={`${linkClasses} bg-blue-600 text-white hover:bg-blue-700`}>
-            Browse Events
-          </Link>
-          <Link to={ROUTE_PATHS.ATTENDEE.BOOKINGS} className={`${linkClasses} bg-slate-200 text-slate-900 hover:bg-slate-300`}>
-            My Bookings
-          </Link>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={refreshDashboard}
-            disabled={isInitialLoading}
-            isLoading={isPending}
-            loadingText={dashboard === null ? "Loading..." : "Refreshing..."}
-          >
-            Refresh
-          </Button>
         </div>
       </div>
 

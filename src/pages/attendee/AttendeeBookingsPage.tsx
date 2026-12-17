@@ -8,7 +8,7 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
 import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { ROUTE_PATHS, getEventDetailPath } from "../../constants/route.constants";
+import { getEventDetailPath } from "../../constants/route.constants";
 import {
   cancelBooking,
   clearCancelError,
@@ -24,8 +24,6 @@ import {
 import type { Booking } from "../../features/bookings/booking.types";
 import { formatDateTime } from "../../utils/date.utils";
 
-const pageLinkClass =
-  "inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2";
 const retryableListingErrors = new Set([
   "NETWORK_ERROR",
   "REQUEST_TIMEOUT",
@@ -131,7 +129,6 @@ export function AttendeeBookingsPage() {
   const isListingPending = listingStatus === "pending";
   const hasBookings = bookings.length > 0;
   const isInitialLoading = isListingPending && !hasBookings;
-  const isRefreshing = isListingPending && hasBookings;
   const isEmpty = listingStatus === "success" && !hasBookings;
   const isListingRetryable =
     listingError !== null && retryableListingErrors.has(listingError.code);
@@ -142,10 +139,6 @@ export function AttendeeBookingsPage() {
     cancelStatus === "pending" && cancelBookingId === pendingCancellationId;
   const cancellationError =
     cancelBookingId === pendingCancellationId ? cancelError : null;
-
-  const refreshBookings = (): void => {
-    if (!isListingPending) void dispatch(fetchMyBookings());
-  };
 
   const openCancellation = (bookingId: string): void => {
     if (cancelStatus === "pending") return;
@@ -186,21 +179,6 @@ export function AttendeeBookingsPage() {
             Review your confirmed bookings and booking history.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={pageLinkClass}>
-            Browse Events
-          </Link>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={refreshBookings}
-            isLoading={isRefreshing}
-            loadingText="Refreshing..."
-            disabled={isListingPending}
-          >
-            Refresh
-          </Button>
-        </div>
       </div>
 
       {isInitialLoading && <LoadingState message="Loading your bookings..." />}
@@ -209,7 +187,7 @@ export function AttendeeBookingsPage() {
         <ErrorState
           title="Unable to load bookings"
           message={listingError.message}
-          onRetry={isListingRetryable ? refreshBookings : undefined}
+          onRetry={isListingRetryable ? () => void dispatch(fetchMyBookings()) : undefined}
           retryLabel="Try Again"
           isRetrying={isListingPending}
         />
@@ -219,7 +197,7 @@ export function AttendeeBookingsPage() {
         <ErrorState
           title="Bookings could not be refreshed"
           message={listingError.message}
-          onRetry={isListingRetryable ? refreshBookings : undefined}
+          onRetry={isListingRetryable ? () => void dispatch(fetchMyBookings()) : undefined}
           retryLabel="Try Again"
           isRetrying={isListingPending}
         />
@@ -229,11 +207,7 @@ export function AttendeeBookingsPage() {
         <EmptyState
           title="No bookings yet"
           description="Browse published events to make your first booking."
-        >
-          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={pageLinkClass}>
-            Browse Events
-          </Link>
-        </EmptyState>
+        />
       )}
 
       {hasBookings && (

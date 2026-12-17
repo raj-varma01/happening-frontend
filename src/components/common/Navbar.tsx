@@ -37,12 +37,15 @@ export function Navbar() {
     isInitialized && isAuthenticated && currentUser !== null;
   const showPublicEventsNavigation =
     !showAuthenticatedNavigation || currentUser.role !== "ORGANIZER";
+  const siteTitlePath = showAuthenticatedNavigation && currentUser !== null
+    ? getDashboardPath(currentUser.role)
+    : ROUTE_PATHS.PUBLIC.HOME;
 
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-8 gap-y-3 px-4 py-4 sm:px-6 lg:px-8">
         <Link
-          to={ROUTE_PATHS.PUBLIC.HOME}
+          to={siteTitlePath}
           className="text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
         >
           Event Management

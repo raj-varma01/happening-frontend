@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock, MapPin, Users, ArrowLeft } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { store } from "../../app/store";
@@ -9,10 +9,19 @@ import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
 import {
   fetchPublicEventDetail,
+  publishEvent,
+  cancelEvent,
+  deleteEvent,
   selectSelectedEvent,
   selectSelectedEventError,
   selectSelectedEventId,
   selectSelectedEventStatus,
+  selectPublishEventStatus,
+  selectCancelEventStatus,
+  selectDeleteEventStatus,
+  selectPublishEventError,
+  selectCancelEventError,
+  selectDeleteEventError,
 } from "../../features/events/eventsSlice";
 import {
   selectCurrentUser,
@@ -32,9 +41,10 @@ import {
   ROUTE_PATHS,
 } from "../../constants/route.constants";
 import type { EventStatus } from "../../types/common.types";
-import { formatDateTime } from "../../utils/date.utils";
 import { getPostAuthNavigationState } from "../../utils/navigation.utils";
 import { Button } from "../../components/ui/Button";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { getOrganizerEventEditPath } from "../../constants/route.constants";
 
 const retryableErrorCodes = new Set([
   "NETWORK_ERROR",
@@ -57,9 +67,11 @@ function eventIdsMatch(
   );
 }
 
-function formatEventDateTime(date: string, timeZone: string): string {
+function formatEventDateTime(date: string): string {
   try {
-    return formatDateTime(date, timeZone);
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(parsedDate);
   } catch {
     return "Date unavailable";
   }
@@ -110,11 +122,32 @@ export function EventDetailPage() {
     location.state !== null &&
     "from" in location.state &&
     location.state.from === "organizer-dashboard";
+  const isFromOrganizerEvents =
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "from" in location.state &&
+    location.state.from === "organizer-events";
+  const isFromAttendeeDashboard =
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "from" in location.state &&
+    location.state.from === "attendee-dashboard";
   const backPath = isFromOrganizerDashboard
     ? ROUTE_PATHS.ORGANIZER.DASHBOARD
-    : ROUTE_PATHS.PUBLIC.EVENTS;
-  const backLabel = isFromOrganizerDashboard ? "Back to Dashboard" : "Back to Events";
+    : isFromOrganizerEvents
+      ? ROUTE_PATHS.ORGANIZER.EVENTS
+      : isFromAttendeeDashboard
+        ? ROUTE_PATHS.ATTENDEE.DASHBOARD
+        : ROUTE_PATHS.PUBLIC.EVENTS;
+  const backLabel = isFromOrganizerDashboard
+    ? "Back to Dashboard"
+    : isFromOrganizerEvents
+      ? "Back to My Events"
+      : isFromAttendeeDashboard
+        ? "Back to Dashboard"
+        : "Back to Events";
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const selectedEvent = useAppSelector(selectSelectedEvent);
   const selectedEventStatus = useAppSelector(selectSelectedEventStatus);
   const selectedEventError = useAppSelector(selectSelectedEventError);
@@ -126,9 +159,17 @@ export function EventDetailPage() {
   const createBookingStatus = useAppSelector(selectCreateStatus);
   const createBookingError = useAppSelector(selectCreateError);
   const createBookingEventId = useAppSelector(selectCreateEventId);
+  const publishStatus = useAppSelector(selectPublishEventStatus);
+  const cancelStatus = useAppSelector(selectCancelEventStatus);
+  const deleteStatus = useAppSelector(selectDeleteEventStatus);
+  const publishError = useAppSelector(selectPublishEventError);
+  const cancelError = useAppSelector(selectCancelEventError);
+  const deleteError = useAppSelector(selectDeleteEventError);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [activeRequestKey, setActiveRequestKey] = useState<string | null>(null);
   const [bookingNow, setBookingNow] = useState(() => Date.now());
+  const [organizerAction, setOrganizerAction] = useState<"publish" | "cancel" | "delete" | null>(null);
+  const [organizerActionError, setOrganizerActionError] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(resetCreateBookingState());
@@ -285,6 +326,35 @@ export function EventDetailPage() {
     }
   };
 
+  const isOrganizerOwner = currentUser?.role === "ORGANIZER" && selectedEvent?.organizerId === currentUser.id;
+  const organizerActionPending = organizerAction === "publish"
+    ? publishStatus === "pending"
+    : organizerAction === "cancel"
+      ? cancelStatus === "pending"
+      : organizerAction === "delete" && deleteStatus === "pending";
+  const organizerActionErrorMessage = organizerAction === "publish"
+    ? publishError?.message
+    : organizerAction === "cancel"
+      ? cancelError?.message
+      : deleteError?.message;
+  const handleOrganizerAction = async (): Promise<void> => {
+    if (!isOrganizerOwner || eventId === undefined || organizerAction === null) return;
+    const result = organizerAction === "publish"
+      ? await dispatch(publishEvent(eventId))
+      : organizerAction === "cancel"
+        ? await dispatch(cancelEvent(eventId))
+        : await dispatch(deleteEvent(eventId));
+    if (result.meta.requestStatus === "fulfilled") {
+      toast.success(organizerAction === "publish" ? "Event published successfully." : organizerAction === "cancel" ? "Event cancelled successfully." : "Event deleted successfully.");
+      setOrganizerAction(null);
+      setOrganizerActionError(null);
+      if (organizerAction === "delete") navigate(backPath);
+      else void dispatch(fetchPublicEventDetail(eventId));
+    } else if (result.meta.requestStatus === "rejected") {
+      setOrganizerActionError(organizerActionErrorMessage ?? "The event could not be updated.");
+    }
+  };
+
   return (
     <section className="space-y-8">
       <Link
@@ -355,7 +425,7 @@ export function EventDetailPage() {
                 Starts
               </dt>
               <dd className="mt-1 break-words">
-                {formatEventDateTime(selectedEvent.startsAt, selectedEvent.timeZone)}
+                {formatEventDateTime(selectedEvent.startsAt)}
               </dd>
             </div>
             <div className="min-w-0">
@@ -374,7 +444,7 @@ export function EventDetailPage() {
                 Ends
               </dt>
               <dd className="mt-1 break-words">
-                {formatEventDateTime(selectedEvent.endsAt, selectedEvent.timeZone)}
+                {formatEventDateTime(selectedEvent.endsAt)}
               </dd>
             </div>
 
@@ -419,6 +489,20 @@ export function EventDetailPage() {
                 : "No description provided."}
             </p>
           </section>
+
+          {isOrganizerOwner && (
+            <section aria-labelledby="organizer-actions-heading" className="border-t border-slate-200 pt-5">
+              <h2 id="organizer-actions-heading" className="text-xl font-semibold text-slate-900">Manage event</h2>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <Link to={getOrganizerEventEditPath(selectedEvent.id)} className="inline-flex rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  Edit Event
+                </Link>
+                {selectedEvent.status === "DRAFT" && <Button type="button" onClick={() => { setOrganizerActionError(null); setOrganizerAction("publish"); }}>Publish Event</Button>}
+                {selectedEvent.status === "PUBLISHED" && <Button type="button" variant="danger" onClick={() => { setOrganizerActionError(null); setOrganizerAction("cancel"); }}>Cancel Event</Button>}
+                <Button type="button" variant="danger" onClick={() => { setOrganizerActionError(null); setOrganizerAction("delete"); }}>Delete Event</Button>
+              </div>
+            </section>
+          )}
 
           {currentUser?.role !== "ORGANIZER" && (
             <section
@@ -523,6 +607,19 @@ export function EventDetailPage() {
           )}
         </article>
       )}
+      <ConfirmDialog
+        isOpen={organizerAction !== null}
+        title={organizerAction === "publish" ? "Publish event?" : organizerAction === "cancel" ? "Cancel event?" : "Delete event permanently?"}
+        description={organizerAction === "publish" ? "This event will become publicly visible." : organizerAction === "cancel" ? "This event will no longer be available for booking." : "This event will be permanently deleted."}
+        confirmLabel={organizerAction === "publish" ? "Publish Event" : organizerAction === "cancel" ? "Cancel Event" : "Delete Event"}
+        cancelLabel="Go Back"
+        variant={organizerAction === "publish" ? "primary" : "danger"}
+        isSubmitting={organizerActionPending}
+        submittingLabel={organizerAction === "publish" ? "Publishing..." : organizerAction === "cancel" ? "Cancelling..." : "Deleting..."}
+        error={organizerActionError ?? organizerActionErrorMessage ?? null}
+        onConfirm={handleOrganizerAction}
+        onCancel={() => { if (!organizerActionPending) { setOrganizerAction(null); setOrganizerActionError(null); } }}
+      />
     </section>
   );
 }
