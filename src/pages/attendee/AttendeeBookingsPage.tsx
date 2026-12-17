@@ -116,8 +116,7 @@ export function AttendeeBookingsPage() {
   const [pendingCancellationId, setPendingCancellationId] = useState<string | null>(null);
 
   useEffect(() => {
-    const request = dispatch(fetchMyBookings());
-    return () => request.abort();
+    void dispatch(fetchMyBookings());
   }, [dispatch]);
 
   useEffect(() => {

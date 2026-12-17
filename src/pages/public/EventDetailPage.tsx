@@ -148,6 +148,9 @@ export function EventDetailPage() {
         : "Back to Events";
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const handleBack = (): void => {
+    navigate(-1);
+  };
   const selectedEvent = useAppSelector(selectSelectedEvent);
   const selectedEventStatus = useAppSelector(selectSelectedEventStatus);
   const selectedEventError = useAppSelector(selectSelectedEventError);
@@ -357,22 +360,23 @@ export function EventDetailPage() {
 
   return (
     <section className="space-y-8">
-      <Link
-        to={backPath}
+      <button
+        type="button"
+        onClick={handleBack}
         className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-blue-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         {backLabel}
-      </Link>
+      </button>
 
       {isInvalidLink && (
         <EmptyState
           title="Invalid event link"
           description="The event link is invalid. Please browse the available events."
         >
-          <Link to={backPath} className={browseEventsLinkClass}>
+          <button type="button" onClick={handleBack} className={browseEventsLinkClass}>
             {backLabel}
-          </Link>
+          </button>
         </EmptyState>
       )}
 
@@ -383,9 +387,9 @@ export function EventDetailPage() {
           title="Event unavailable"
           description="This event could not be found or is no longer publicly available."
         >
-          <Link to={backPath} className={browseEventsLinkClass}>
+          <button type="button" onClick={handleBack} className={browseEventsLinkClass}>
             {backLabel}
-          </Link>
+          </button>
         </EmptyState>
       )}
 
