@@ -35,6 +35,8 @@ export function Navbar() {
 
   const showAuthenticatedNavigation =
     isInitialized && isAuthenticated && currentUser !== null;
+  const showPublicEventsNavigation =
+    !showAuthenticatedNavigation || currentUser.role !== "ORGANIZER";
 
   return (
     <header className="border-b border-slate-200 bg-white">
@@ -50,12 +52,14 @@ export function Navbar() {
           aria-label="Primary navigation"
           className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
         >
-          <NavLink
-            to={ROUTE_PATHS.PUBLIC.EVENTS}
-            className={navLinkClassName}
-          >
-            Events
-          </NavLink>
+          {showPublicEventsNavigation && (
+            <NavLink
+              to={ROUTE_PATHS.PUBLIC.EVENTS}
+              className={navLinkClassName}
+            >
+              Events
+            </NavLink>
+          )}
 
           {showAuthenticatedNavigation && currentUser.role === "ORGANIZER" && (
             <>

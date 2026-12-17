@@ -105,6 +105,15 @@ function getBookingErrorMessage(code: string, fallbackMessage: string): string {
 export function EventDetailPage() {
   const { id: eventId } = useParams<{ id: string }>();
   const location = useLocation();
+  const isFromOrganizerDashboard =
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "from" in location.state &&
+    location.state.from === "organizer-dashboard";
+  const backPath = isFromOrganizerDashboard
+    ? ROUTE_PATHS.ORGANIZER.DASHBOARD
+    : ROUTE_PATHS.PUBLIC.EVENTS;
+  const backLabel = isFromOrganizerDashboard ? "Back to Dashboard" : "Back to Events";
   const dispatch = useAppDispatch();
   const selectedEvent = useAppSelector(selectSelectedEvent);
   const selectedEventStatus = useAppSelector(selectSelectedEventStatus);
@@ -279,11 +288,11 @@ export function EventDetailPage() {
   return (
     <section className="space-y-8">
       <Link
-        to={ROUTE_PATHS.PUBLIC.EVENTS}
+        to={backPath}
         className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-blue-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
-        Back to Events
+        {backLabel}
       </Link>
 
       {isInvalidLink && (
@@ -291,8 +300,8 @@ export function EventDetailPage() {
           title="Invalid event link"
           description="The event link is invalid. Please browse the available events."
         >
-          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={browseEventsLinkClass}>
-            Browse Events
+          <Link to={backPath} className={browseEventsLinkClass}>
+            {backLabel}
           </Link>
         </EmptyState>
       )}
@@ -304,8 +313,8 @@ export function EventDetailPage() {
           title="Event unavailable"
           description="This event could not be found or is no longer publicly available."
         >
-          <Link to={ROUTE_PATHS.PUBLIC.EVENTS} className={browseEventsLinkClass}>
-            Browse Events
+          <Link to={backPath} className={browseEventsLinkClass}>
+            {backLabel}
           </Link>
         </EmptyState>
       )}
@@ -411,10 +420,11 @@ export function EventDetailPage() {
             </p>
           </section>
 
-          <section
-            aria-labelledby="book-event-heading"
-            className="border-t border-slate-200 pt-5"
-          >
+          {currentUser?.role !== "ORGANIZER" && (
+            <section
+              aria-labelledby="book-event-heading"
+              className="border-t border-slate-200 pt-5"
+            >
             <h2 id="book-event-heading" className="text-xl font-semibold text-slate-900">
               Book this event
             </h2>
@@ -509,15 +519,8 @@ export function EventDetailPage() {
                 </div>
               )}
 
-            {canBookEvent &&
-              isAuthInitialized &&
-              isAuthenticated &&
-              currentUser?.role === "ORGANIZER" && (
-                <p className="mt-3 text-sm text-slate-600">
-                  Only attendees can book events.
-                </p>
-              )}
-          </section>
+            </section>
+          )}
         </article>
       )}
     </section>
