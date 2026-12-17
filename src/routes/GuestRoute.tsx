@@ -6,6 +6,7 @@ import {
   selectIsInitialized,
 } from "../features/auth/authSlice";
 import { getPostAuthRedirect } from "../utils/navigation.utils";
+import { LoadingState } from "../components/common/LoadingState";
 
 export function GuestRoute() {
   const location = useLocation();
@@ -14,11 +15,7 @@ export function GuestRoute() {
   const currentUser = useAppSelector(selectCurrentUser);
 
   if (!isInitialized) {
-    return (
-      <p className="min-h-screen p-8 text-lg font-medium">
-        Checking your session...
-      </p>
-    );
+    return <LoadingState message="Checking your session..." className="min-h-screen" />;
   }
 
   if (isAuthenticated && currentUser !== null) {

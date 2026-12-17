@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock, MapPin, Users, ArrowLeft } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { store } from "../../app/store";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
@@ -17,6 +19,14 @@ import {
   selectIsAuthenticated,
   selectIsInitialized,
 } from "../../features/auth/authSlice";
+import {
+  createBooking,
+  resetCreateBookingState,
+  selectBookings,
+  selectCreateError,
+  selectCreateEventId,
+  selectCreateStatus,
+} from "../../features/bookings/bookingsSlice";
 import {
   getEventDetailPath,
   ROUTE_PATHS,
@@ -72,6 +82,26 @@ function getEventStatusLabel(status: EventStatus): string {
   }
 }
 
+function getBookingErrorMessage(code: string, fallbackMessage: string): string {
+  switch (code) {
+    case "EVENT_CAPACITY_FULL":
+      return "This event is fully booked.";
+    case "BOOKING_ALREADY_CONFIRMED":
+      return "You already have a confirmed booking for this event.";
+    case "EVENT_ALREADY_STARTED":
+      return "This event has already started.";
+    case "EVENT_NOT_BOOKABLE":
+      return "This event is no longer available for booking.";
+    case "EVENT_NOT_FOUND":
+      return "This event is unavailable.";
+    case "NETWORK_ERROR":
+    case "REQUEST_TIMEOUT":
+      return "The booking could not be confirmed. Check My Bookings before trying again.";
+    default:
+      return fallbackMessage;
+  }
+}
+
 export function EventDetailPage() {
   const { id: eventId } = useParams<{ id: string }>();
   const location = useLocation();
@@ -83,9 +113,17 @@ export function EventDetailPage() {
   const isAuthInitialized = useAppSelector(selectIsInitialized);
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const currentUser = useAppSelector(selectCurrentUser);
+  const bookings = useAppSelector(selectBookings);
+  const createBookingStatus = useAppSelector(selectCreateStatus);
+  const createBookingError = useAppSelector(selectCreateError);
+  const createBookingEventId = useAppSelector(selectCreateEventId);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [activeRequestKey, setActiveRequestKey] = useState<string | null>(null);
   const [bookingNow, setBookingNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    dispatch(resetCreateBookingState());
+  }, [dispatch, eventId]);
 
   const requestKey =
     eventId === undefined ? null : `${eventId}:${retryAttempt}`;
@@ -163,6 +201,22 @@ export function EventDetailPage() {
     selectedEvent.status === "PUBLISHED" &&
     hasValidStartTime &&
     startsAt > bookingNow;
+  const confirmedBooking =
+    selectedEvent !== null &&
+    bookings.some(
+      (booking) =>
+        booking.status === "CONFIRMED" &&
+        eventIdsMatch(booking.eventId, selectedEvent.id),
+    );
+  const isBookingPending =
+    createBookingStatus === "pending" &&
+    eventIdsMatch(createBookingEventId, eventId);
+  const isBookingSuccess =
+    createBookingStatus === "success" &&
+    eventIdsMatch(createBookingEventId, eventId) &&
+    confirmedBooking;
+  const bookingError =
+    eventIdsMatch(createBookingEventId, eventId) ? createBookingError : null;
   const postAuthNavigationState =
     eventId === undefined
       ? undefined
@@ -195,6 +249,28 @@ export function EventDetailPage() {
     }
 
     setRetryAttempt((attempt) => attempt + 1);
+  };
+
+  const handleBookEvent = async (): Promise<void> => {
+    if (
+      eventId === undefined ||
+      !isBookable ||
+      !isAuthInitialized ||
+      !isAuthenticated ||
+      currentUser?.role !== "ATTENDEE" ||
+      isBookingPending ||
+      confirmedBooking
+    ) {
+      return;
+    }
+
+    const result = await dispatch(createBooking(eventId));
+    if (
+      createBooking.fulfilled.match(result) &&
+      store.getState().bookings.createAcceptedRequestId === result.meta.requestId
+    ) {
+      toast.success("Booking confirmed successfully.");
+    }
   };
 
   return (
@@ -368,19 +444,50 @@ export function EventDetailPage() {
               isAuthenticated &&
               currentUser?.role === "ATTENDEE" && (
                 <div className="mt-3 space-y-3">
-                  <Button
-                    type="button"
-                    disabled
-                    aria-describedby="booking-functionality-note"
-                  >
-                    Book Event
-                  </Button>
-                  <p
-                    id="booking-functionality-note"
-                    className="text-sm text-slate-600"
-                  >
-                    Booking functionality will be available soon.
-                  </p>
+                  {isBookingSuccess ? (
+                    <div className="space-y-3" role="status">
+                      <p className="font-medium text-emerald-700">
+                        Booking confirmed successfully.
+                      </p>
+                      <Link
+                        to={ROUTE_PATHS.ATTENDEE.BOOKINGS}
+                        className={browseEventsLinkClass}
+                      >
+                        My Bookings
+                      </Link>
+                    </div>
+                  ) : confirmedBooking ? (
+                    <div className="space-y-3">
+                      <p className="font-medium text-emerald-700">Already Booked</p>
+                      <p className="text-sm text-slate-600">
+                        Your booking for this event is confirmed.
+                      </p>
+                      <Link
+                        to={ROUTE_PATHS.ATTENDEE.BOOKINGS}
+                        className={browseEventsLinkClass}
+                      >
+                        My Bookings
+                      </Link>
+                    </div>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        onClick={handleBookEvent}
+                        isLoading={isBookingPending}
+                        loadingText="Booking..."
+                        disabled={isBookingPending}
+                        aria-describedby="booking-feedback"
+                      >
+                        Book Event
+                      </Button>
+                      {bookingError !== null && (
+                        <p id="booking-feedback" role="alert" className="text-sm text-red-700">
+                          {getBookingErrorMessage(bookingError.code, bookingError.message)}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
 

@@ -23,7 +23,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   const variantClasses = {
     primary: "bg-blue-600 text-white hover:bg-blue-700",
-    secondary: "bg-gray-200 text-gray-900 hover:bg-gray-300",
+    secondary: "bg-slate-200 text-slate-900 hover:bg-slate-300",
     danger: "bg-red-600 text-white hover:bg-red-700",
   };
 
@@ -40,4 +40,3 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </button>
   );
 });
-

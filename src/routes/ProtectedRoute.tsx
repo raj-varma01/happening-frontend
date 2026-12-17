@@ -5,6 +5,7 @@ import {
   selectIsInitialized,
 } from "../features/auth/authSlice";
 import { ROUTE_PATHS } from "../constants/route.constants";
+import { LoadingState } from "../components/common/LoadingState";
 
 export function ProtectedRoute() {
   const location = useLocation();
@@ -12,11 +13,7 @@ export function ProtectedRoute() {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
 
   if (!isInitialized) {
-    return (
-      <p className="min-h-screen p-8 text-lg font-medium">
-        Checking your session...
-      </p>
-    );
+    return <LoadingState message="Checking your session..." className="min-h-screen" />;
   }
 
   if (!isAuthenticated) {

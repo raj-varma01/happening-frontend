@@ -62,10 +62,10 @@ export function LoginPage() {
   };
 
   return (
-    <section className="rounded-md border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+    <section className="rounded-md border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <div className="mb-6 space-y-2">
-        <h1 className="text-2xl font-semibold text-gray-900">Login</h1>
-        <p className="text-sm text-gray-600">Sign in to your account to continue.</p>
+        <h1 className="text-2xl font-semibold text-slate-900">Login</h1>
+        <p className="text-sm text-slate-600">Sign in to your account to continue.</p>
       </div>
 
       <form className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
@@ -100,7 +100,7 @@ export function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-gray-600">
+      <p className="mt-6 text-center text-sm text-slate-600">
         <Link
           to={ROUTE_PATHS.AUTH.REGISTER}
           state={getPostAuthNavigationState(location.state)}
