@@ -133,7 +133,7 @@ export function RegisterPage() {
           label="Account Role"
           placeholder="Select your role"
           options={roleOptions}
-          helperText="Organizers create and manage events, while attendees browse and book events."
+          // helperText="Organizers create and manage events, while attendees browse and book events."
           error={errors.role?.message}
           disabled={isRegistering}
         />

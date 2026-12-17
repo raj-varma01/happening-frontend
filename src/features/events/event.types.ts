@@ -19,6 +19,7 @@ export interface PublicEvent {
 export interface PublicEventQuery {
   startsAtFrom?: string;
   startsAtTo?: string;
+  search?: string;
   location?: string;
   limit?: number;
   offset?: number;

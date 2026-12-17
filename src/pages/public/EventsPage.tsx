@@ -5,23 +5,16 @@ import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { EmptyState } from "../../components/common/EmptyState";
 import { ErrorState } from "../../components/common/ErrorState";
 import { LoadingState } from "../../components/common/LoadingState";
-import { EventFilters } from "../../components/events/EventFilters";
 import { EventPagination } from "../../components/events/EventPagination";
 import { Button } from "../../components/ui/Button";
+import { Input } from "../../components/ui/Input";
 import { EventCard } from "../../components/events/EventCard";
-import type { PublicEventFilterValues } from "../../features/events/event.schemas";
 import {
   fetchPublicEvents,
   selectPublicEvents,
   selectPublicEventsError,
   selectPublicEventsStatus,
 } from "../../features/events/eventsSlice";
-import {
-  readPublicEventFilters,
-  serializePublicEventFilters,
-  toPublicEventQuery,
-  validatePublicEventFilters,
-} from "../../utils/event-filter.utils";
 import {
   PUBLIC_EVENT_DISPLAY_PAGE_SIZE,
   PUBLIC_EVENT_REQUEST_LIMIT,
@@ -40,40 +33,41 @@ export function EventsPage() {
   const error = useAppSelector(selectPublicEventsError);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [activeQueryKey, setActiveQueryKey] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState("");
 
   const searchParamsString = searchParams.toString();
-  const parsedFilters = useMemo(
-    () => readPublicEventFilters(new URLSearchParams(searchParamsString)),
-    [searchParamsString],
-  );
+  const searchTerm = (searchParams.get("search") ?? "").trim();
   const currentOffset = useMemo(
     () => parsePublicEventOffset(new URLSearchParams(searchParamsString)),
     [searchParamsString],
   );
-  const filterValidation = useMemo(
-    () => validatePublicEventFilters(parsedFilters),
-    [parsedFilters],
-  );
-  const appliedFilters = filterValidation.values;
-  const appliedLocation = appliedFilters.location;
-  const appliedFromDate = appliedFilters.fromDate;
-  const appliedToDate = appliedFilters.toDate;
   const canonicalSearchParams = useMemo(
-    () =>
-      updatePublicEventPaginationParams(
-        serializePublicEventFilters(
-          new URLSearchParams(searchParamsString),
-          appliedFilters,
-        ),
-        currentOffset,
-      ),
-    [appliedFilters, currentOffset, searchParamsString],
+    () => {
+      const nextSearchParams = new URLSearchParams(searchParamsString);
+      nextSearchParams.delete("location");
+      nextSearchParams.delete("from");
+      nextSearchParams.delete("to");
+      nextSearchParams.delete("search");
+
+      if (searchTerm) {
+        nextSearchParams.set("search", searchTerm);
+      }
+
+      return updatePublicEventPaginationParams(nextSearchParams, currentOffset);
+    },
+    [currentOffset, searchParamsString, searchTerm],
   );
   const canonicalSearchParamsString = canonicalSearchParams.toString();
   const shouldNormalizeUrl = canonicalSearchParamsString !== searchParamsString;
   const shouldNormalizeQuery = useMemo(() => {
     const currentParams = new URLSearchParams(searchParamsString);
-    const queryParameterNames = ["location", "from", "to", "offset"] as const;
+    const queryParameterNames = [
+      "location",
+      "from",
+      "to",
+      "search",
+      "offset",
+    ] as const;
 
     return queryParameterNames.some(
       (parameterName) =>
@@ -83,26 +77,41 @@ export function EventsPage() {
   }, [canonicalSearchParams, searchParamsString]);
   const query = useMemo(
     () => ({
-      ...toPublicEventQuery({
-        location: appliedLocation,
-        fromDate: appliedFromDate,
-        toDate: appliedToDate,
-      }),
+      ...(searchTerm ? { search: searchTerm } : {}),
       limit: PUBLIC_EVENT_REQUEST_LIMIT,
       offset: currentOffset,
     }),
-    [appliedFromDate, appliedLocation, appliedToDate, currentOffset],
+    [currentOffset, searchTerm],
   );
   const queryKey = useMemo(
-    () =>
-      JSON.stringify([
-        appliedLocation,
-        appliedFromDate,
-        appliedToDate,
-        currentOffset,
-      ]),
-    [appliedFromDate, appliedLocation, appliedToDate, currentOffset],
+    () => JSON.stringify([searchTerm, currentOffset]),
+    [currentOffset, searchTerm],
   );
+
+  useEffect(() => {
+    setSearchInput(searchTerm);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      const nextSearch = searchInput.trim();
+      if (nextSearch === searchTerm) {
+        return;
+      }
+
+      const nextSearchParams = new URLSearchParams(searchParamsString);
+      nextSearchParams.delete("search");
+      nextSearchParams.delete("offset");
+
+      if (nextSearch) {
+        nextSearchParams.set("search", nextSearch);
+      }
+
+      setSearchParams(nextSearchParams);
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [searchInput, searchParamsString, searchTerm, setSearchParams]);
 
   useEffect(() => {
     if (!shouldNormalizeUrl) {
@@ -137,25 +146,6 @@ export function EventsPage() {
   const hasNextPage = hasEvents && events.length > PUBLIC_EVENT_DISPLAY_PAGE_SIZE;
   const hasPreviousPage = currentOffset > 0;
   const isLaterEmptyPage = isEmpty && hasPreviousPage;
-  const hasAppliedFilters = Boolean(
-    appliedFilters.location || appliedFilters.fromDate || appliedFilters.toDate,
-  );
-
-  const handleApply = (values: PublicEventFilterValues): void => {
-    const nextSearchParams = serializePublicEventFilters(
-      new URLSearchParams(searchParamsString),
-      values,
-    );
-    setSearchParams(updatePublicEventPaginationParams(nextSearchParams, 0));
-  };
-
-  const handleReset = (): void => {
-    const nextSearchParams = serializePublicEventFilters(
-      new URLSearchParams(searchParamsString),
-      { location: "", fromDate: "", toDate: "" },
-    );
-    setSearchParams(updatePublicEventPaginationParams(nextSearchParams, 0));
-  };
 
   const navigateToOffset = (offset: number): void => {
     const nextSearchParams = updatePublicEventPaginationParams(
@@ -190,17 +180,16 @@ export function EventsPage() {
         </p>
       </div>
 
-      <EventFilters
-        appliedValues={appliedFilters}
-        onApply={handleApply}
-        onReset={handleReset}
-      />
-
-      {filterValidation.discardedFields.length > 0 && (
-        <p role="status" className="text-sm text-amber-700">
-          Some invalid filters were removed from the URL.
-        </p>
-      )}
+      <div
+        className="rounded-md border border-slate-200 bg-white p-5"
+      >
+        <Input
+          // label="Search events"
+          placeholder="Search by title, description, or location"
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+        />
+      </div>
 
       {isLoading && (
         <LoadingState message="Loading events..." />
@@ -239,15 +228,15 @@ export function EventsPage() {
           title={
             isLaterEmptyPage
               ? "No events found on this page."
-              : hasAppliedFilters
+              : searchTerm
                 ? "No matching events found."
                 : "No events found."
           }
           description={
             isLaterEmptyPage
               ? "Try returning to an earlier page."
-              : hasAppliedFilters
-                ? "Try changing or resetting your filters."
+              : searchTerm
+                ? "Try a different search term."
                 : "There are no published events to display right now."
           }
         >
@@ -265,11 +254,7 @@ export function EventsPage() {
               </Button>
             </>
           ) : (
-            hasAppliedFilters && (
-              <Button type="button" variant="secondary" onClick={handleReset}>
-                Reset Filters
-              </Button>
-            )
+            null
           )}
         </EmptyState>
       )}

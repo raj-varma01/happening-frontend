@@ -90,7 +90,7 @@ test.describe.serial("Event Management App real browser journeys", () => {
     const publicPage = await page.context().newPage();
     await publicPage.goto("/events");
     await expect(publicPage.getByText(`UI workflow ${runId}`)).toBeVisible();
-    await publicPage.locator("article", { hasText: `UI workflow ${runId}` }).getByRole("link", { name: "View Details" }).click();
+    await publicPage.locator("article", { hasText: `UI workflow ${runId}` }).click();
     await expect(publicPage.getByRole("heading", { name: `UI workflow ${runId}` })).toBeVisible();
     await expect(publicPage.getByText(/available of 2/)).toBeVisible();
     await publicPage.close();
@@ -121,7 +121,7 @@ test.describe.serial("Event Management App real browser journeys", () => {
     await expect(page.getByText(draft.title, { exact: true })).not.toBeVisible();
   });
 
-  test("covers attendee booking, cancellation, rebooking, filters, and sold-out capacity", async ({ browser, page }) => {
+  test("covers attendee booking, cancellation, rebooking, search, and sold-out capacity", async ({ browser, page }) => {
     const event = await createApiEvent(api, organizerToken, `Capacity event ${runId}`, 1, 10);
     await publishApiEvent(api, organizerToken, event.id);
     await page.goto(`/events/${event.id}`);
@@ -162,11 +162,9 @@ test.describe.serial("Event Management App real browser journeys", () => {
     await expect(page.getByText("Booking confirmed successfully.")).toBeVisible();
 
     await page.goto("/events");
-    await page.getByLabel("Location").fill("E2E Hall");
-    await page.getByRole("button", { name: "Apply Filters" }).click();
+    await page.getByLabel("Search events").fill("E2E Hall");
     await expect(page.getByText(event.title, { exact: true })).toBeVisible();
-    await page.getByLabel("Location").fill("No such E2E location");
-    await page.getByRole("button", { name: "Apply Filters" }).click();
+    await page.getByLabel("Search events").fill("No such E2E location");
     await expect(page.getByText("No matching events found.")).toBeVisible();
 
   });

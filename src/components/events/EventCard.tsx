@@ -21,79 +21,79 @@ export function EventCard({ event }: EventCardProps) {
   const endsAt = formatEventDateTime(event.endsAt, event.timeZone);
 
   return (
-    <article className="flex h-full min-w-0 flex-col rounded-md border border-slate-200 bg-white p-5">
-      <div className="min-w-0">
-        <h2 className="break-words text-xl font-semibold text-slate-900">
-          {event.title}
-        </h2>
+    <Link
+      to={getEventDetailPath(event.id)}
+      aria-label={`View details for ${event.title}`}
+      className="group block h-full min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+    >
+      <article className="flex h-full min-w-0 flex-col rounded-md border border-slate-200 bg-white p-5 transition-shadow group-hover:shadow-md">
+        <div className="min-w-0">
+          <h2 className="break-words text-xl font-semibold text-slate-900">
+            {event.title}
+          </h2>
 
-        <p className="mt-2 line-clamp-3 break-words text-sm leading-6 text-slate-600">
-          {event.description ?? "No description provided."}
-        </p>
-      </div>
+          <p className="mt-2 line-clamp-3 break-words text-sm leading-6 text-slate-600">
+            {event.description ?? "No description provided."}
+          </p>
+        </div>
 
-      <dl className="mt-5 space-y-3 text-sm text-slate-600">
-        <div className="flex min-w-0 items-start gap-2">
-          <CalendarDays
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-slate-500"
-          />
-          <div className="min-w-0">
-            <dt className="font-medium text-slate-700">Starts</dt>
-            <dd className="break-words">{startsAt}</dd>
+        <dl className="mt-5 space-y-3 text-sm text-slate-600">
+          <div className="flex min-w-0 items-start gap-2">
+            <CalendarDays
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-slate-500"
+            />
+            <div className="min-w-0">
+              <dt className="font-medium text-slate-700">Starts</dt>
+              <dd className="break-words">{startsAt}</dd>
+            </div>
           </div>
-        </div>
 
-        <div className="flex min-w-0 items-start gap-2">
-          <Clock
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-slate-500"
-          />
-          <div className="min-w-0">
-            <dt className="font-medium text-slate-700">Ends</dt>
-            <dd className="break-words">{endsAt}</dd>
+          <div className="flex min-w-0 items-start gap-2">
+            <Clock
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-slate-500"
+            />
+            <div className="min-w-0">
+              <dt className="font-medium text-slate-700">Ends</dt>
+              <dd className="break-words">{endsAt}</dd>
+            </div>
           </div>
-        </div>
 
-        <div className="flex min-w-0 items-start gap-2">
-          <MapPin
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-slate-500"
-          />
-          <div className="min-w-0">
-            <dt className="font-medium text-slate-700">Location</dt>
-            <dd className="break-words">{event.location ?? "Location unavailable"}</dd>
+          <div className="flex min-w-0 items-start gap-2">
+            <MapPin
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-slate-500"
+            />
+            <div className="min-w-0">
+              <dt className="font-medium text-slate-700">Location</dt>
+              <dd className="break-words">{event.location ?? "Location unavailable"}</dd>
+            </div>
           </div>
-        </div>
 
-        <div className="flex min-w-0 items-start gap-2">
-          <Users
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-slate-500"
-          />
-          <div className="min-w-0">
-            <dt className="font-medium text-slate-700">Capacity</dt>
-            <dd className="break-words">Capacity: {event.capacity} attendees</dd>
+          <div className="flex min-w-0 items-start gap-2">
+            <Users
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-slate-500"
+            />
+            <div className="min-w-0">
+              <dt className="font-medium text-slate-700">Capacity</dt>
+              <dd className="break-words">{event.capacity} attendees</dd>
+            </div>
           </div>
-        </div>
 
-        <div>
-          <dt className="font-medium text-slate-700">Timezone</dt>
-          <dd className="break-words">{event.timeZone}</dd>
-        </div>
+          <div>
+            <dt className="font-medium text-slate-700">Timezone</dt>
+            <dd className="break-words">{event.timeZone}</dd>
+          </div>
 
-        <div>
-          <dt className="font-medium text-slate-700">Status</dt>
-          <dd>{event.status}</dd>
-        </div>
-      </dl>
+          <div>
+            <dt className="font-medium text-slate-700">Status</dt>
+            <dd>{event.status}</dd>
+          </div>
+        </dl>
 
-      <Link
-        to={getEventDetailPath(event.id)}
-        className="mt-6 block w-full rounded-md bg-blue-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-      >
-        View Details
-      </Link>
-    </article>
+      </article>
+    </Link>
   );
 }

@@ -189,6 +189,7 @@ export const fetchPublicEvents = createAsyncThunk<
 
     if (query.startsAtFrom !== undefined) params.startsAtFrom = query.startsAtFrom;
     if (query.startsAtTo !== undefined) params.startsAtTo = query.startsAtTo;
+    if (query.search !== undefined) params.search = query.search;
     if (query.location !== undefined) params.location = query.location;
     if (query.limit !== undefined) params.limit = query.limit;
     if (query.offset !== undefined) params.offset = query.offset;

@@ -51,35 +51,11 @@ export function Navbar() {
           className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
         >
           <NavLink
-            to={ROUTE_PATHS.PUBLIC.HOME}
-            end
-            className={navLinkClassName}
-          >
-            Home
-          </NavLink>
-          <NavLink
             to={ROUTE_PATHS.PUBLIC.EVENTS}
             className={navLinkClassName}
           >
             Events
           </NavLink>
-
-          {isInitialized && !showAuthenticatedNavigation && (
-            <>
-              <NavLink
-                to={ROUTE_PATHS.AUTH.LOGIN}
-                className={navLinkClassName}
-              >
-                Login
-              </NavLink>
-              <NavLink
-                to={ROUTE_PATHS.AUTH.REGISTER}
-                className={navLinkClassName}
-              >
-                Register
-              </NavLink>
-            </>
-          )}
 
           {showAuthenticatedNavigation && currentUser.role === "ORGANIZER" && (
             <>
@@ -115,6 +91,23 @@ export function Navbar() {
             </>
           )}
         </nav>
+
+        {isInitialized && !showAuthenticatedNavigation && (
+          <nav
+            aria-label="Account navigation"
+            className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium"
+          >
+            <NavLink to={ROUTE_PATHS.AUTH.LOGIN} className={navLinkClassName}>
+              Login
+            </NavLink>
+            <NavLink
+              to={ROUTE_PATHS.AUTH.REGISTER}
+              className={navLinkClassName}
+            >
+              Register
+            </NavLink>
+          </nav>
+        )}
 
         {showAuthenticatedNavigation && (
           <div className="ml-auto flex flex-wrap items-center gap-4 text-sm">

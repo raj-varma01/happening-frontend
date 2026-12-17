@@ -223,12 +223,12 @@ export function EventDetailPage() {
     eventId === undefined
       ? undefined
       : getPostAuthNavigationState({
-          from: {
-            pathname: getEventDetailPath(eventId),
-            search: location.search,
-            hash: location.hash,
-          },
-        });
+        from: {
+          pathname: getEventDetailPath(eventId),
+          search: location.search,
+          hash: location.hash,
+        },
+      });
   const currentErrorCode = selectedEventError?.code;
   const isInvalidLink =
     eventId === undefined ||
@@ -241,7 +241,7 @@ export function EventDetailPage() {
     (retryableErrorCodes.has(selectedEventError.code) || isRateLimited);
   const safeFailureMessage =
     selectedEventError !== null &&
-    (retryableErrorCodes.has(selectedEventError.code) || isRateLimited)
+      (retryableErrorCodes.has(selectedEventError.code) || isRateLimited)
       ? selectedEventError.message
       : "Unable to load this event right now. Please try again later.";
 
@@ -266,7 +266,7 @@ export function EventDetailPage() {
       return;
     }
 
-  const result = await dispatch(createBooking(eventId));
+    const result = await dispatch(createBooking(eventId));
     if (
       createBooking.fulfilled.match(result) &&
       store.getState().bookings.createAcceptedRequestId === result.meta.requestId
@@ -355,7 +355,7 @@ export function EventDetailPage() {
                 Availability
               </dt>
               <dd className="mt-1 break-words">
-                {isSoldOut ? "Sold out" : `${selectedEvent.remainingCapacity} available of ${selectedEvent.capacity}`}
+                {isSoldOut ? "Sold out" : `${selectedEvent.remainingCapacity} / ${selectedEvent.capacity}`}
               </dd>
             </div>
 
@@ -395,7 +395,7 @@ export function EventDetailPage() {
                 Total capacity
               </dt>
               <dd className="mt-1 break-words">
-                {selectedEvent.capacity} {selectedEvent.capacity === 1 ? "attendee" : "attendees"}
+                {selectedEvent.capacity} {selectedEvent.capacity === 1 ? "Attendee" : "Attendees"}
               </dd>
             </div>
           </dl>
@@ -446,7 +446,6 @@ export function EventDetailPage() {
             {canBookEvent && isAuthInitialized && !isAuthenticated && (
               <div className="mt-3 space-y-3">
                 <p className="text-sm text-slate-600">
-                  An attendee account is required to book this event.
                 </p>
                 <Link
                   to={ROUTE_PATHS.AUTH.LOGIN}
